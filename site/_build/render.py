@@ -669,7 +669,7 @@ DEMO = {
 
 
 def render_demo():
-    """/demo: the homepage's menu mockup, made interactive by demo.js with sample Macs. No backend, nothing sent."""
+    """/demo: the homepage's menu mockup, made interactive by demo.js with sample Macs. No backend; the site's usual analytics tags still load."""
     d = DEMO
     menu = re.sub(r'<div class="bx-mount" role="img" aria-label="[^"]*">',
                   '<div class="bx-mount" id="demo-menu" role="group" aria-label="Disk Forecast menu on a sample Mac">',
@@ -681,7 +681,7 @@ def render_demo():
       <div class="wrap">
         <div class="bx-badge"><i></i>Live demo</div>
         <h1>Try Disk Forecast on a sample Mac.</h1>
-        <p class="lede">This is a web copy of the menu bar app, running on made-up sample data. Pick a Mac, open a folder that&#39;s taking space, and see what clearing caches does to the forecast. It doesn&#39;t look at your Mac, and nothing you click leaves this page.</p>
+        <p class="lede">This is a web copy of the menu bar app, running on made-up sample data. Pick a Mac, open a folder that&#39;s taking space, and see what clearing caches does to the forecast. It doesn&#39;t look at your Mac, and it doesn&#39;t save anything you do here.</p>
       </div>
     </div>
     <section class="demo lit" id="demo" aria-label="Interactive demo">
