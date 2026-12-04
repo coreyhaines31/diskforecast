@@ -101,6 +101,7 @@ def nav():
         <a href="/system-data">System Data</a>
         <a href="/alternatives">Compare</a>
         <a href="/#faq">FAQ</a>
+        <a class="nav-demo" href="/demo">Demo</a>
         <a class="bx-btn" href="{DOWNLOAD}">Download</a>
       </nav>
     </div>
@@ -311,7 +312,7 @@ def cta(text):
 
 def page_names():
     """Short names for breadcrumbs, by path."""
-    names = {"/guides": "Guides", "/alternatives": "Alternatives", PRIVACY["path"]: "Privacy"}
+    names = {"/guides": "Guides", "/alternatives": "Alternatives", PRIVACY["path"]: "Privacy", "/demo": "Live demo"}
     for g in GUIDES + GUIDE_HUBS + TOOLS + ROUNDUPS:
         names[g["path"]] = g["card_title"]
     for p in PAGES:
@@ -326,7 +327,7 @@ def breadcrumb_schema(path):
         trail = ["/alternatives", path]
     elif path.count("/") == 2:
         trail = ["/" + path.split("/")[1], path]
-    elif path in ("/guides", "/alternatives", PRIVACY["path"]):
+    elif path in ("/guides", "/alternatives", PRIVACY["path"], "/demo"):
         trail = [path]
     else:
         trail = ["/guides", path]
@@ -593,7 +594,7 @@ def last_modified(path):
 
 
 def render_sitemap():
-    paths = ["/", GUIDES_HUB["path"]] + [g["path"] for g in GUIDES]
+    paths = ["/", DEMO["path"], GUIDES_HUB["path"]] + [g["path"] for g in GUIDES]
     for hub, tools in SECTIONS:
         paths += [hub["path"]] + [t["path"] for t in tools]
     paths += ["/alternatives"] + [f"/alternatives/{p['slug']}" for p in PAGES] + [r["path"] for r in ROUNDUPS] + [PRIVACY["path"]]
@@ -619,6 +620,7 @@ def render_llms():
 
 - Install: `{BREW}`, or download the DMG from {DOWNLOAD}
 - Source: {REPO} (FSL-1.1-MIT)
+- Live demo: {SITE}{DEMO["path"]} is an interactive web copy of the menu bar panel on three made-up sample Macs (256 GB nearly full, 512 GB filling up, 1 TB healthy): the % full meter, days to full, the folders taking the most space, and what clearing the Safe to clear items does to the forecast. It runs in the browser with sample data only and reads nothing from the visitor's Mac.
 - Command line: the app ships a `diskforecast` command for scripts and AI agents. `diskforecast status` shows free space and the forecast (`--need 5GB` checks there's room and exits 3 when there isn't), `diskforecast changes --days 30` shows which folders grew, `diskforecast cleanup` lists what can be reclaimed with an ID for each item, and `diskforecast trash <id>` previews a move to the Trash (`--yes` moves it). Every command takes `--json`. Details: {SITE}/command-line
 - Claude Desktop: the extension at https://github.com/coreyhaines31/diskforecast/releases/latest/download/diskforecast.mcpb gives Claude three read-only tools, `disk_status`, `disk_changes`, and `cleanup_list`, that run the same `diskforecast` command. It needs the app installed and can't move or delete anything.
 - Git worktrees: the cleanup list includes git worktrees (item `git-worktrees`, often left by coding agents), each with its repository, changed files, and commits no remote has. Trashing one also trashes git's records of it in the repository, like `git worktree remove`. Item `idle-build-output` (safe to clear) is build output that makes itself again on the next dev run or build, like .next, .turbo, and DerivedData, in recently changed projects, once nothing has written to it for a day; every build folder's detail says what getting it back takes (comes back on the next run, needs a rebuild, or needs a reinstall). Item `finished-worktrees` (safe to clear) is the worktrees with nothing left only in them: clean, pushed, already in the remote's main branch, no submodules, nothing git ignores except build and package folders, and unused for 2 days; a worktree that misses only the last tests stays under `git-worktrees` and says why. Item `worktree-leftovers` is git's records of worktrees whose folder is gone. Item `agent-leftovers` is what coding agents download and leave: npx packages like MCP servers, older Playwright, Puppeteer, and agent-browser browsers, older Claude Code versions, and temp files of Claude Code sessions idle for 2 days (in /private/tmp/claude-<uid>, which Claude Code never removes; a session still in use is left alone). The pnpm store (item `pnpm-store`) and Go's module cache (`go-modules`) are listed but not trashed: System Data runs `pnpm store prune` or `go clean -modcache` after showing the command, and does the same for uv's cache and Homebrew. Build folders are checked before they're offered: one with a git checkout inside, tracked files, or files git doesn't ignore is item `held-builds` (worth a look, with the reason), and ones in projects with no commit, checkout, or Claude Code session in a week are item `quiet-builds`.
@@ -658,6 +660,61 @@ def render_privacy():
     write(d["path"], body)
 
 
+DEMO = {
+    "path": "/demo",
+    "title": "Disk Forecast live demo: try the Mac disk space app in your browser",
+    "description": "Try Disk Forecast on three sample Macs: the % full meter, days to full, what's taking the most space, "
+                   "and what clearing Xcode DerivedData, npm caches, and more does to the forecast.",
+}
+
+
+def render_demo():
+    """/demo: the homepage's menu mockup, made interactive by demo.js with sample Macs. No backend, nothing sent."""
+    d = DEMO
+    menu = re.sub(r'<div class="bx-mount" role="img" aria-label="[^"]*">',
+                  '<div class="bx-mount" id="demo-menu" role="group" aria-label="Disk Forecast menu on a sample Mac">',
+                  mockup("menu"), count=1)
+    # demo.js finds the mount by id and moves the meter's needle line; fail here, not silently in the browser.
+    assert 'id="demo-menu"' in menu and 'x1="156" y1="142"' in menu, "menu mockup changed: update render_demo and demo.js"
+    body = f'''{head(d["title"], d["description"], d["path"])}{nav()}  <main>
+    <div class="sub-hero">
+      <div class="wrap">
+        <div class="bx-badge"><i></i>Live demo</div>
+        <h1>Try Disk Forecast on a sample Mac.</h1>
+        <p class="lede">This is a web copy of the menu bar app, running on made-up sample data. Pick a Mac, open a folder that&#39;s taking space, and see what clearing caches does to the forecast. It doesn&#39;t look at your Mac, and nothing you click leaves this page.</p>
+      </div>
+    </div>
+    <section class="demo lit" id="demo" aria-label="Interactive demo">
+      <div class="wrap">
+        <div class="demo-macs" id="demo-macs" role="tablist" aria-label="Sample Macs"></div>
+        <div class="demo-grid">
+          <div class="demo-col">
+            <p class="demo-step"><b>1</b>The menu: click a folder, or Safe to clear</p>
+            {menu}
+          </div>
+          <div class="demo-col">
+            <p class="demo-step"><b>2</b>Cleanup: check what to clear</p>
+            <div class="demo-effect glass" id="demo-effect" aria-live="polite"></div>
+            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup"></div></div>
+          </div>
+        </div>
+        <noscript><p class="demo-step">The demo needs JavaScript. The app itself doesn&#39;t: <a href="{DOWNLOAD}">download it free</a>.</p></noscript>
+      </div>
+    </section>
+{cta("Now see the forecast for your own Mac.")}  </main>
+  <dialog class="mk demo-dialog" id="demo-dialog" aria-label="Confirm"></dialog>
+  <div class="demo-toast" id="demo-toast" role="status" aria-live="polite" hidden></div>
+  <div class="demo-bar" role="note">
+    <span><i></i>Live demo with sample data</span>
+    <a class="bx-btn" href="{DOWNLOAD}">{DOWNLOAD_ICON}Download free</a>
+  </div>
+{footer()}  <script src="/demo.js" defer></script>
+</body>
+</html>
+'''
+    write(d["path"], body)
+
+
 if __name__ == "__main__":
     for p in PAGES:
         render_page(p)
@@ -674,6 +731,7 @@ if __name__ == "__main__":
         render_tool_hub(hub, tools)
     render_guides_hub()
     render_privacy()
+    render_demo()
     render_sitemap()
     render_llms()
     print(f"rendered {len(PAGES)} pages + {len(ROUNDUPS)} roundups + hub + homepage footer and schema + {len(GUIDES)} guides and their hub"
