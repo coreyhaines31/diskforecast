@@ -101,6 +101,7 @@ def nav():
         <a href="/system-data">System Data</a>
         <a href="/alternatives">Compare</a>
         <a href="/#faq">FAQ</a>
+        <a class="nav-demo" href="/demo">Demo</a>
         <a class="bx-btn" href="{DOWNLOAD}">Download</a>
       </nav>
     </div>
