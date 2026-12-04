@@ -1,5 +1,5 @@
 // The /demo page: the homepage's menu mockup and Cleanup window, driven by made-up sample Macs.
-// Everything happens in this page. Nothing is read from the visitor's Mac and nothing is sent anywhere.
+// Everything happens in this page: nothing is read from the visitor's Mac, and this script makes no requests or saves anything.
 (function () {
   "use strict";
 
