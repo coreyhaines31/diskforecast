@@ -674,6 +674,8 @@ def render_demo():
     menu = re.sub(r'<div class="bx-mount" role="img" aria-label="[^"]*">',
                   '<div class="bx-mount" id="demo-menu" role="group" aria-label="Disk Forecast menu on a sample Mac">',
                   mockup("menu"), count=1)
+    # demo.js finds the mount by id and moves the meter's needle line; fail here, not silently in the browser.
+    assert 'id="demo-menu"' in menu and 'x1="156" y1="142"' in menu, "menu mockup changed: update render_demo and demo.js"
     body = f'''{head(d["title"], d["description"], d["path"])}{nav()}  <main>
     <div class="sub-hero">
       <div class="wrap">
