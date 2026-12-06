@@ -130,7 +130,8 @@ public struct Trasher: Sendable {
     }
 
     private func dispose(
-        _ paths: [String], sizes: [String: Int64], names: [String: String], openFiles: OpenFiles, permanently: Bool
+        _ paths: [String], sizes: [String: Int64], names: [String: String], openFiles: OpenFiles, permanently: Bool,
+        idleDays: Int? = nil
     ) -> Report {
         var report = Report()
         report.deleted = permanently
@@ -154,6 +155,10 @@ public struct Trasher: Sendable {
                 } else {
                     report.failed.append((path, "\(user) is using it. Quit \(user), then try again."))
                 }
+                continue
+            }
+            if let idleDays, !AutomaticMaintenance.hasBeenIdle(path, days: idleDays) {
+                report.failed.append((path, "Changed within \(idleDays) days or couldn't be checked. Left in place."))
                 continue
             }
             do {
@@ -180,14 +185,15 @@ public struct Trasher: Sendable {
     /// file for file, which can take a while for a big one. A build folder listed as rebuildable
     /// goes only if it still is, and so does a worktree listed as finished.
     public func trash(
-        _ entries: [CleanupEntry], permanently: Bool = false, openFiles: OpenFiles = .current()
+        _ entries: [CleanupEntry], permanently: Bool = false, openFiles: OpenFiles = .current(), idleDays: Int? = nil
     ) -> Report {
         let unmatched = unmatchedCopies(in: entries) + heldBuildFolders(in: entries) + changedWorktrees(in: entries)
         let entries = entries.filter { entry in !unmatched.contains { $0.path == entry.path } }
         let sizes = Dictionary(entries.map { ($0.path, $0.bytes) }) { first, _ in first }
         let names = Dictionary(entries.map { ($0.path, $0.name) }) { first, _ in first }
         var report = dispose(
-            entries.map(\.path), sizes: sizes, names: names, openFiles: openFiles, permanently: permanently
+            entries.map(\.path), sizes: sizes, names: names, openFiles: openFiles, permanently: permanently,
+            idleDays: idleDays
         )
         report.failed = unmatched + report.failed
         let moved = Set(report.moved)

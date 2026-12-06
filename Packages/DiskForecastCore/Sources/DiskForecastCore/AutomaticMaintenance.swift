@@ -7,6 +7,15 @@ public enum AutomaticMaintenance {
         ("logs", "Logs")
     ]
 
+    public static func isDue(
+        enabled: Bool, selected: Set<String>, scannedAt: Date?, lastRun: Date?,
+        isInactiveAndPluggedIn: Bool, now: Date = Date()
+    ) -> Bool {
+        guard enabled, !selected.isEmpty, isInactiveAndPluggedIn, let scannedAt,
+              now.timeIntervalSince(scannedAt) >= 0, now.timeIntervalSince(scannedAt) < 300 else { return false }
+        return lastRun.map { now.timeIntervalSince($0) >= 7 * 86_400 } ?? true
+    }
+
     public static func candidates(in items: [CleanupItem], selected: Set<String>) -> [CleanupEntry] {
         let allowed = Set(categories.map(\.id)).intersection(selected)
         return items.filter { allowed.contains($0.id) && $0.group == .safeToClear && $0.action == .trash }

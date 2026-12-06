@@ -3,15 +3,19 @@ import DiskForecastCore
 
 extension MaintenanceController {
     func scheduleIfDue() {
-        guard UserDefaults.standard.bool(forKey: MaintenancePreferences.automaticEnabledKey),
-              !NSApp.isActive, !PowerSource.isOnBattery, !MaintenancePreferences.selectedCategories.isEmpty,
-              let scanned = scan.finishedAt, Date().timeIntervalSince(scanned) < 300 else { return }
         let last = UserDefaults.standard.object(forKey: MaintenancePreferences.lastRunKey) as? Date
-        guard last.map({ Date().timeIntervalSince($0) < 7 * 86_400 }) != true else { return }
         let selected = MaintenancePreferences.selectedCategories
+        guard AutomaticMaintenance.isDue(
+            enabled: UserDefaults.standard.bool(forKey: MaintenancePreferences.automaticEnabledKey),
+            selected: selected, scannedAt: scan.finishedAt, lastRun: last,
+            isInactiveAndPluggedIn: !NSApp.isActive && !PowerSource.isOnBattery
+        ) else { return }
         let entries = AutomaticMaintenance.candidates(in: scan.items, selected: selected)
         UserDefaults.standard.set(Date(), forKey: MaintenancePreferences.lastRunKey)
-        guard !entries.isEmpty else { return }
+        guard !entries.isEmpty else {
+            _ = recordRun(Trasher.Report(), skipped: 0)
+            return
+        }
         isRunning = true
         scan.activity = "Checking scheduled maintenance…"
         Task { await runAutomatic(entries, selected: selected) }
@@ -43,7 +47,7 @@ extension MaintenanceController {
                 guard AutomaticMaintenance.hasBeenIdle(entry.path, days: idleDays) else {
                     return nil as Trasher.Report?
                 }
-                return trasher.trash([entry])
+                return trasher.trash([entry], idleDays: idleDays)
             }.value
             if let result {
                 combined.moved += result.moved
