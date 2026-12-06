@@ -8,11 +8,20 @@ final class SettingsWindow {
 
     private let updater: Updater
     private let scan: ScanModel
+    private let maintenance: MaintenanceController
+    private let openPlan: () -> Void
     private var window: NSWindow?
 
-    init(updater: Updater, scan: ScanModel) {
+    init(updater: Updater, scan: ScanModel, maintenance: MaintenanceController, openPlan: @escaping () -> Void) {
         self.updater = updater
         self.scan = scan
+        self.maintenance = maintenance
+        self.openPlan = openPlan
+    }
+
+    func showMaintenance() {
+        show()
+        (window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 2
     }
 
     func show() {
@@ -28,6 +37,8 @@ final class SettingsWindow {
         tabs.tabStyle = .toolbar
         tabs.add("General", symbol: "gearshape", view: GeneralSettingsView(updater: updater))
         tabs.add("Scanning", symbol: "magnifyingglass", view: ScanningSettingsView(scan: scan))
+        tabs.add("Maintenance", symbol: "calendar.badge.clock",
+                 view: MaintenanceSettingsView(maintenance: maintenance, openPlan: openPlan))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference

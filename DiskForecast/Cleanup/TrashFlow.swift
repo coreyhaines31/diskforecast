@@ -7,7 +7,11 @@ enum TrashFlow {
     static func confirmAndTrash(
         _ entries: [CleanupEntry], summary: [CleanupItem], scan: ScanModel, disk: DiskStatus
     ) {
-        guard !entries.isEmpty else { return }
+        #if DEBUG
+        if DemoMode.isOn { return }
+        #endif
+        guard !entries.isEmpty, scan.activity == nil, !scan.isScanning else { return }
+        scan.activity = "Reviewing cleanup…"
         let total = entries.reduce(0) { $0 + $1.bytes }
         let openFiles = OpenFiles.current()
         let confirm = NSAlert()
@@ -24,7 +28,7 @@ enum TrashFlow {
         // Checked again when moving, in case an app was quit while this was open.
         case .alertFirstButtonReturn: dispose(entries, permanently: false, scan: scan, disk: disk)
         case .alertThirdButtonReturn: dispose(entries, permanently: true, scan: scan, disk: disk)
-        default: break
+        default: scan.activity = nil
         }
     }
 
@@ -234,6 +238,13 @@ extension TrashFlow {
     /// and at anything an app still has open. `onEmptied` gets what the Trash held, once something
     /// was actually deleted.
     static func confirmAndEmptyTrash(scan: ScanModel, disk: DiskStatus, onEmptied: ((Int64) -> Void)? = nil) {
+        #if DEBUG
+        if DemoMode.isOn { return }
+        #endif
+        guard scan.activity == nil, !scan.isScanning else { return }
+        scan.activity = "Reviewing Trash…"
+        var started = false
+        defer { if !started { scan.activity = nil } }
         let bin = TrashBin(home: scan.home)
         NSApp.activate()
         guard let contents = try? bin.contents() else {
@@ -260,7 +271,13 @@ extension TrashFlow {
         confirm.addButton(withTitle: "Empty Trash").hasDestructiveAction = true
         confirm.addButton(withTitle: "Cancel")
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        started = true
+        emptyTrash(bin, openFiles: openFiles, scan: scan, disk: disk, onEmptied: onEmptied)
+    }
 
+    private static func emptyTrash(
+        _ bin: TrashBin, openFiles: OpenFiles, scan: ScanModel, disk: DiskStatus, onEmptied: ((Int64) -> Void)?
+    ) {
         let before = disk.freeBytes
         let held = scan.trashBytes
         scan.activity = "Emptying the Trash…"

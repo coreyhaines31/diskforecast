@@ -44,6 +44,7 @@ enum Preferences {
     static let checksPullRequestsKey = "checksPullRequests"
 
     static func registerDefaults() {
+        MaintenancePreferences.registerDefaults()
         UserDefaults.standard.register(defaults: [
             menuBarDisplayKey: MenuBarDisplay.freeSpace.rawValue,
             storageMeterStyleKey: StorageMeterStyle.peak.rawValue,
