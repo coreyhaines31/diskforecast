@@ -10,6 +10,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let scan: ScanModel
     private let snapshots: FolderSnapshotStore
     var openCleanup: () -> Void = {}
+    var openMaintenance: () -> Void = {}
+    var maintenanceResponse: (String, String) -> Void = { _, _ in }
 
     init(disk: DiskStatus, scan: ScanModel, snapshots: FolderSnapshotStore) {
         self.disk = disk
@@ -17,6 +19,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         self.snapshots = snapshots
         super.init()
         UNUserNotificationCenter.current().delegate = self
+        let actions = [
+            UNNotificationAction(identifier: "review", title: "Review Cleanup", options: .foreground),
+            UNNotificationAction(identifier: "weekend", title: "This Weekend", options: []),
+            UNNotificationAction(identifier: "dismiss", title: "Dismiss This Suggestion", options: [])
+        ]
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: "maintenance", actions: actions,
+                                   intentIdentifiers: [], options: .customDismissAction)
+        ])
     }
 
     /// Sends an alert if one is due: a disk filling within minutes first, then one nearly out of
@@ -69,10 +80,42 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func sendMaintenance(_ reminder: MaintenanceReminder, delivered: @escaping @MainActor () -> Void) {
+        let content = UNMutableNotificationContent()
+        content.title = reminder.title
+        content.body = reminder.body
+        content.categoryIdentifier = "maintenance"
+        content.userInfo = ["opportunity": reminder.key]
+        let request = UNNotificationRequest(identifier: "maintenance", content: content, trigger: nil)
+        Task {
+            let center = UNUserNotificationCenter.current()
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            do {
+                try await center.add(request)
+                delivered()
+            } catch { return }
+        }
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        await MainActor.run { openCleanup() }
+        let category = response.notification.request.content.categoryIdentifier
+        let key = response.notification.request.content.userInfo["opportunity"] as? String ?? ""
+        let action = response.actionIdentifier
+        await MainActor.run {
+            if category == "maintenance" {
+                if action == UNNotificationDismissActionIdentifier || action == "dismiss" {
+                    maintenanceResponse("dismiss", key)
+                } else if action == "weekend" {
+                    maintenanceResponse("weekend", key)
+                } else {
+                    openMaintenance()
+                }
+            } else {
+                openCleanup()
+            }
+        }
     }
 
     nonisolated func userNotificationCenter(
