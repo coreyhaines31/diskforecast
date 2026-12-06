@@ -144,6 +144,8 @@ final class CLICommands {
         guard scan.activity == nil, !scan.isScanning else {
             return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
         }
+        scan.activity = "Restoring files…"
+        defer { scan.activity = nil }
         guard let (report, failed) = TrashHistory.undo() else {
             return CLIResponse(error: "Nothing to undo. Only the last trash run since \(Brand.name) opened "
                 + "can be undone.")
@@ -151,6 +153,7 @@ final class CLICommands {
         let failedPaths = Set(failed.map(\.path))
         let putBack = report.moved.filter { !failedPaths.contains($0) }
         disk.refresh()
+        scan.activity = nil
         scan.scan()
         return CLIResponse(undo: CLIUndoReport(
             paths: putBack, bytes: putBack.reduce(0) { $0 + (report.movedSizes[$1] ?? 0) },
