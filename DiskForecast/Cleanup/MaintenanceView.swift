@@ -120,7 +120,7 @@ struct MaintenanceView: View {
     private var history: some View {
         Section("Scheduled maintenance history") {
             if maintenance.runs.isEmpty {
-                Text("No scheduled cleanups yet. Automatic maintenance is off until you choose categories in Settings.")
+                Text("No scheduled cleanups yet. Choose categories and enable weekly maintenance in Settings to start.")
                     .foregroundStyle(.secondary)
             }
             ForEach(maintenance.runs) { run in
