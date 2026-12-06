@@ -58,7 +58,7 @@ public struct MaintenanceReminder: Sendable {
     public static func trash(_ plan: CleanupPlan, threshold: Int64) -> MaintenanceReminder? {
         guard threshold > 0, let bytes = plan.trashBytes, bytes >= threshold else { return nil }
         return MaintenanceReminder(
-            kind: .trash, key: "trash:\(bytes / max(threshold, 10_000_000_000))",
+            kind: .trash, key: "trash",
             title: "Your Trash holds \(Bytes.format(bytes))",
             body: "Review it and empty what you no longer need, before space gets tight."
         )

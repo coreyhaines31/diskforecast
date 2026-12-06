@@ -37,6 +37,7 @@ struct MaintenanceReminderTests {
         state.dismiss(key: try #require(due(plan(), state)).key, at: now)
         let restored = try JSONDecoder().decode(MaintenanceReminder.State.self, from: JSONEncoder().encode(state))
         #expect(due(plan(), restored) == nil)
+        #expect(due(plan(trash: 25_000_000_000), restored) == nil)
         state.snoozedUntil = now.addingTimeInterval(86_400)
         #expect(due(plan(free: 80_000_000_000), state) == nil)
         state.snoozedUntil = now.addingTimeInterval(-1)
