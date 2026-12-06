@@ -18,8 +18,22 @@ public struct CleanupPlan: Sendable {
         self.trashBytes = trashBytes.map { max(0, $0) }
         // A short plan starts with the largest rebuildable categories. Personal files and
         // tool-managed stores never join a batch that moves files to the Trash.
-        self.items = Array(items.filter { $0.group == .safeToClear && $0.action == .trash }
-            .sorted { $0.bytes == $1.bytes ? $0.id < $1.id : $0.bytes > $1.bytes }.prefix(3))
+        let candidates = items.filter { $0.group == .safeToClear && $0.action == .trash }
+            .sorted { $0.bytes == $1.bytes ? $0.id < $1.id : $0.bytes > $1.bytes }
+        var needed: Double = .infinity
+        if headroom.needsAttention {
+            let weeklyUse: Double
+            if case .filling(_, let rate) = outlook, rate.isFinite, rate < 0 {
+                weeklyUse = -rate * 7
+            } else { weeklyUse = 0 }
+            needed = max(0, Double(targetBytes) + weeklyUse - Double(freeBytes) - Double(trashBytes ?? 0))
+        }
+        var chosen: [CleanupItem] = []
+        for item in candidates.prefix(3) where needed > 0 {
+            chosen.append(item)
+            needed -= Double(item.bytes)
+        }
+        self.items = chosen
         tools = items.filter {
             if case .useTool = $0.action { return true }
             return false

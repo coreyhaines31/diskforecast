@@ -31,4 +31,19 @@ struct CleanupPlanTests {
         #expect(result.cleanupBytes == 12_000_000_000)
         #expect(plan([], trash: nil).trashBytes == nil)
     }
+
+    @Test func stopsAtTrashWhenItAlreadyCoversTheTarget() {
+        let result = plan([item("builds", bytes: 40_000_000_000)], trash: 25_000_000_000)
+        #expect(result.items.isEmpty)
+        #expect(result.potentialBytes == 25_000_000_000)
+    }
+
+    @Test func makesRoomForTheComingWeek() {
+        let result = CleanupPlan(
+            freeBytes: 130_000_000_000, capacityBytes: 500_000_000_000, targetBytes: 100_000_000_000,
+            outlook: .filling(daysUntilFull: 26, bytesPerDay: -5e9), trashBytes: 0,
+            items: [item("builds", bytes: 10_000_000_000), item("logs", bytes: 2_000_000_000)]
+        )
+        #expect(result.items.map(\.id) == ["builds"])
+    }
 }
