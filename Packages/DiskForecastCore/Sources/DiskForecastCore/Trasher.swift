@@ -19,6 +19,8 @@ public struct Trasher: Sendable {
     }
 
     public struct Report: Sendable {
+        public init() {}
+
         public var moved: [String] = []
         public var movedBytes: Int64 = 0
         public var failed: [(path: String, reason: String)] = []

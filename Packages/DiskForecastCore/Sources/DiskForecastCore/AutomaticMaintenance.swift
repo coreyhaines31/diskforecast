@@ -10,7 +10,13 @@ public enum AutomaticMaintenance {
     public static func candidates(in items: [CleanupItem], selected: Set<String>) -> [CleanupEntry] {
         let allowed = Set(categories.map(\.id)).intersection(selected)
         return items.filter { allowed.contains($0.id) && $0.group == .safeToClear && $0.action == .trash }
-            .flatMap(\.entries)
+            .flatMap { item in
+                item.entries.map { entry in
+                    guard item.id == "xcode-derived-data" else { return entry }
+                    return CleanupEntry(path: entry.path, bytes: entry.bytes, name: entry.name,
+                                        rebuildable: .derivedData)
+                }
+            }
             .filter { $0.companions.isEmpty && $0.original == nil && !$0.finishedWorktree }
     }
 
