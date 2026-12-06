@@ -47,5 +47,6 @@ struct MaintenanceSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .frame(height: 640)
     }
 }
