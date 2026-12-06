@@ -29,7 +29,7 @@ public enum Headroom: Sendable, Equatable {
         let target = Bytes.format(targetBytes)
         switch self {
         case .unavailable: return "Choose a target smaller than your disk."
-        case .comfortable: return "Your \(target) free-space target is covered for the coming week."
+        case .comfortable: return "Your \(target) free-space target is met."
         case .below(let bytes): return "Clear about \(Bytes.format(bytes)) to reach your \(target) free-space target."
         case .approaching(let days):
             let when = days < 1 ? "within a day" : "in about \(Int(days.rounded())) days"
