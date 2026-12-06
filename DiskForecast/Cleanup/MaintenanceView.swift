@@ -51,6 +51,11 @@ struct MaintenanceView: View {
                     } else if !busy {
                         Text("No rebuildable files to suggest right now.").foregroundStyle(.secondary)
                     }
+                    if maintenance.plan.remainingBytes > 0 {
+                        Text("To cover your target and a week at your recent pace, review other cleanup items "
+                             + "or System Data for about \(Bytes.format(maintenance.plan.remainingBytes)) more.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("Browse All Cleanup Items…", action: openCleanup).disabled(busy)
                 }
                 if !maintenance.plan.tools.isEmpty {

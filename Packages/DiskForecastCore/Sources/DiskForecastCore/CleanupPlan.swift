@@ -6,6 +6,7 @@ public struct CleanupPlan: Sendable {
     public let trashBytes: Int64?
     public let items: [CleanupItem]
     public let tools: [CleanupItem]
+    public let remainingBytes: Int64
 
     public init(
         freeBytes: Int64, capacityBytes: Int64, targetBytes: Int64, outlook: Forecast.Outlook,
@@ -34,6 +35,9 @@ public struct CleanupPlan: Sendable {
             needed -= Double(item.bytes)
         }
         self.items = chosen
+        if needed.isFinite, needed > 0 {
+            remainingBytes = needed < Double(Int64.max) ? Int64(needed.rounded(.up)) : .max
+        } else { remainingBytes = 0 }
         tools = items.filter {
             if case .useTool = $0.action { return true }
             return false

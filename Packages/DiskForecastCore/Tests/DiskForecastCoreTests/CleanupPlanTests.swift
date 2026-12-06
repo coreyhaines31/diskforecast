@@ -45,5 +45,11 @@ struct CleanupPlanTests {
             items: [item("builds", bytes: 10_000_000_000), item("logs", bytes: 2_000_000_000)]
         )
         #expect(result.items.map(\.id) == ["builds"])
+        #expect(result.remainingBytes == 0)
+    }
+
+    @Test func saysWhenTheShortPlanCannotCoverTheTarget() {
+        let result = plan([item("logs", bytes: 2_000_000_000)], trash: 0)
+        #expect(result.remainingBytes == 18_000_000_000)
     }
 }
