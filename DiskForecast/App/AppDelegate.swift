@@ -8,7 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var disk = DiskStatus(supportFolder: Self.supportFolder)
     private let scan = ScanModel()
     private let updater = Updater()
-    private lazy var settingsWindow = SettingsWindow(updater: updater, scan: scan)
+    private lazy var settingsWindow: SettingsWindow = SettingsWindow(
+        updater: updater, scan: scan, maintenance: maintenance
+    ) {
+        self.maintenanceWindow.show()
+    }
     private var statusItemController: StatusItemController?
     private lazy var cleanupWindow = HostedWindow(title: "Cleanup", size: NSSize(width: 720, height: 620)) {
         CleanupView(scan: self.scan, disk: self.disk) { self.systemDataWindow.show() }
@@ -31,6 +35,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var cliServer: CLIServer?
     private lazy var notifier = Notifier(disk: disk, scan: scan, snapshots: snapshots)
+    private lazy var maintenance = MaintenanceController(
+        disk: disk, scan: scan, snapshots: snapshots, notifier: notifier, folder: Self.supportFolder
+    )
+    private lazy var maintenanceWindow: HostedWindow = HostedWindow(
+        title: "Cleanup Plan", size: NSSize(width: 720, height: 680)
+    ) {
+        MaintenanceView(maintenance: self.maintenance, openCleanup: { self.cleanupWindow.show() },
+                        openSystemData: { self.systemDataWindow.show() },
+                        openSettings: { self.settingsWindow.showMaintenance() })
+    }
 
     static var supportFolder: URL {
         #if DEBUG
@@ -53,9 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController?.openSystemData = { [weak self] in self?.systemDataWindow.show() }
         statusItemController?.openForecast = { [weak self] in self?.forecastWindow.show() }
         notifier.openCleanup = { [weak self] in self?.cleanupWindow.show() }
+        connectMaintenance()
         disk.onChange = { [weak self] in
             self?.statusItemController?.update()
             self?.notifier.check()
+            self?.maintenance.check()
         }
         scan.onChange = { [weak self] in self?.statusItemController?.update() }
         scan.onFinished = { [weak self] result in self?.recordSnapshot(of: result) }
@@ -93,6 +109,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cliServer?.stop()
     }
 
+    private func connectMaintenance() {
+        notifier.openMaintenance = { [weak self] in self?.maintenanceWindow.show() }
+        notifier.maintenanceResponse = { [weak self] action, key in
+            self?.maintenance.respond(action: action, key: key)
+        }
+        statusItemController?.openMaintenance = { [weak self] in self?.maintenanceWindow.show() }
+        scan.onReady = { [weak self] in
+            self?.notifier.check()
+            self?.maintenance.check()
+        }
+    }
+
     /// Answers the `diskforecast` command.
     private func startCLIServer() {
         #if DEBUG
@@ -124,6 +152,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "cleanup":
                 cleanupWindow.show()
                 DemoMode.captureAndQuit(windowTitled: "Cleanup")
+            case "maintenance":
+                maintenanceWindow.show()
+                DemoMode.captureAndQuit(windowTitled: "Cleanup Plan")
+            case "maintenance-settings":
+                settingsWindow.showMaintenance()
+                DemoMode.captureAndQuit(windowTitled: "Maintenance")
             case "settings":
                 settingsWindow.show()
                 DemoMode.captureAndQuit(windowTitled: "General")

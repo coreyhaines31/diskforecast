@@ -42,6 +42,7 @@ enum DemoMode {
     /// always draw its own windows, so this needs no Screen Recording permission.
     /// - Parameter title: the window to capture, or nil for the open menu.
     static func captureAndQuit(windowTitled title: String?) {
+        if CommandLine.arguments.contains("--interactive") { return }
         // Common-mode timers also fire while the menu is open and tracking. The first moves the
         // pointer off the menu, so the capture shows no highlighted item.
         let unhighlight = Timer(timeInterval: 1.0, repeats: false) { _ in

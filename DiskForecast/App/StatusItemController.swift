@@ -14,6 +14,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private weak var openMenu: NSMenu?
     private let meterState = StorageMeterState()
     var openCleanup: () -> Void = {}
+    var openMaintenance: () -> Void = {}
     var openSystemData: () -> Void = {}
     var openForecast: () -> Void = {}
     var grantAccess: () -> Void = {}
@@ -82,6 +83,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        let headroom = Headroom.assess(
+            freeBytes: disk.freeBytes, capacityBytes: disk.capacityBytes,
+            targetBytes: MaintenancePreferences.targetBytes, outlook: disk.outlook
+        )
+        let planTitle = headroom.needsAttention ? "Make room for your next project…" : "My Cleanup Plan…"
+        menu.addItem(ClosureMenuItem(planTitle) { [weak self] in self?.openMaintenance() })
         addConsumers(to: menu)
         addReclaim(to: menu)
         menu.addItem(.separator())

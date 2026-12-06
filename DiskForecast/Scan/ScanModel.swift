@@ -40,6 +40,9 @@ final class ScanModel {
     var onChange: (() -> Void)?
     /// Called with each complete result, including after a separately measured folder is added.
     var onFinished: ((ScanResult) -> Void)?
+    var onReady: (() -> Void)?
+    private(set) var trashMeasuredAt: Date?
+    private var measuringTrash = false
 
     private var scanner: DiskScanner?
     private var progressTimer: Timer?
@@ -69,7 +72,10 @@ final class ScanModel {
         scan(automatic: true)
         guard scheduleTimer == nil else { return }
         scheduleTimer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { _ in
-            MainActor.assumeIsolated { self.scanIfDue() }
+            MainActor.assumeIsolated {
+                self.scanIfDue()
+                if self.activity == nil { self.measureTrash() }
+            }
         }
         scheduleTimer?.tolerance = 300
     }
@@ -85,6 +91,7 @@ final class ScanModel {
     /// `automatic` is for scans nobody is waiting on: they yield the fast cores and the disk. Asking for a
     /// scan during a slow automatic one restarts it at full speed.
     func scan(automatic: Bool = false) {
+        guard activity == nil else { return }
         if isScanning {
             guard !automatic, scanIsAutomatic else { return }
             scanner?.cancel()
@@ -169,7 +176,8 @@ final class ScanModel {
         await rebuildItems()
         state = .done
         onChange?()
-        measureTrash()
+        await refreshTrash()
+        onReady?()
         checkPullRequests()
     }
 
@@ -186,25 +194,6 @@ final class ScanModel {
     private nonisolated static func measureApplications(priority: QualityOfService) async -> Int64? {
         let result = await DiskScanner(options: .init(root: URL(filePath: "/Applications"), priority: priority)).scan()
         return result.tree.directoryCount > 0 ? result.tree.totalSize : nil
-    }
-
-    func measureTrash() {
-        #if DEBUG
-        if DemoMode.isOn {
-            trashBytes = 8_400_000_000
-            return
-        }
-        #endif
-        guard FullDiskAccess.isGranted else {
-            trashBytes = nil
-            return
-        }
-        let folder = URL(filePath: home + "/.Trash")
-        Task {
-            let result = await DiskScanner(options: .init(root: folder)).scan()
-            trashBytes = result.tree.totalSize
-            onChange?()
-        }
     }
 
     /// Adds a separately measured folder once both it and the main scan are done.
@@ -269,5 +258,53 @@ final class ScanModel {
             )
         }
         onChange?()
+    }
+}
+
+extension ScanModel {
+    func measureTrash() {
+        Task { await refreshTrash() }
+    }
+
+    private func refreshTrash() async {
+        guard !measuringTrash else { return }
+        measuringTrash = true
+        defer { measuringTrash = false }
+        #if DEBUG
+        if DemoMode.isOn {
+            trashBytes = 8_400_000_000
+            trashMeasuredAt = Date()
+            return
+        }
+        #endif
+        guard FullDiskAccess.isGranted else {
+            trashBytes = nil
+            trashMeasuredAt = nil
+            return
+        }
+        let folder = URL(filePath: home + "/.Trash")
+        let result = await DiskScanner(options: .init(root: folder)).scan()
+        guard result.deniedSamples.isEmpty, result.stalledPaths.isEmpty else {
+            trashBytes = nil
+            trashMeasuredAt = nil
+            return
+        }
+        trashBytes = result.tree.totalSize
+        trashMeasuredAt = Date()
+        onChange?()
+    }
+
+    func refreshForMaintenance() async -> Bool {
+        guard activity == nil else { return false }
+        scan()
+        let expected = generation
+        let deadline = Date().addingTimeInterval(300)
+        while isScanning || !pendingFolders.isEmpty || measuringTrash {
+            guard generation == expected, Date() < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        guard generation == expected, result != nil else { return false }
+        await refreshTrash()
+        return true
     }
 }
