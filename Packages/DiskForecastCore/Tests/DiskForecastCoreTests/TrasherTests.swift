@@ -20,10 +20,13 @@ struct TrasherTests {
     @Test func movesToTheTrash() throws {
         try write("Library/Caches/com.example.app/blob", bytes: 10)
         let path = home.path + "/Library/Caches/com.example.app"
-        let report = Trasher(home: home.path).trash([path], sizes: [path: 10])
+        let report = TestFolders.trasher(home: home.path).trash([path], sizes: [path: 10])
         #expect(report.moved == [path])
         #expect(report.movedBytes == 10)
         #expect(!FileManager.default.fileExists(atPath: path))
+        let trashed = try #require(report.inTrash[path])
+        #expect(trashed.hasPrefix(TestFolders.root.path + "/"))
+        #expect(FileManager.default.fileExists(atPath: trashed + "/blob"))
     }
 
     @Test func leavesWhatARunningProgramUses() throws {
@@ -32,7 +35,7 @@ struct TrasherTests {
         let open = home.path + "/Library/Caches/com.example.app"
         let closed = home.path + "/Library/Caches/com.example.other"
         let openFiles = OpenFiles(processes: [(name: "Example", paths: [open + "/blob"])])
-        let report = Trasher(home: home.path).trash([open, closed], openFiles: openFiles)
+        let report = TestFolders.trasher(home: home.path).trash([open, closed], openFiles: openFiles)
         #expect(report.moved == [closed])
         #expect(report.failed.map(\.reason) == ["Example is using it. Quit Example, then try again."])
         #expect(FileManager.default.fileExists(atPath: open))
@@ -50,7 +53,7 @@ struct TrasherTests {
             )
         }
         let entry = CleanupEntry(path: version, bytes: 10, name: "Claude Code 2.1.304")
-        let trasher = Trasher(home: home.path)
+        let trasher = TestFolders.trasher(home: home.path)
         let report = trasher.trash([entry], openFiles: OpenFiles(programs: sessions))
         let day = { (date: Date) in date.formatted(.dateTime.month(.abbreviated).day()) }
         #expect(report.failureLines() == [
@@ -114,7 +117,7 @@ struct TrasherTests {
         try write("Library/Caches/com.example.other/blob", bytes: 10)
         let first = home.path + "/Library/Caches/com.example.app"
         let second = home.path + "/Library/Caches/com.example.other"
-        let trasher = Trasher(home: home.path)
+        let trasher = TestFolders.trasher(home: home.path)
         let report = trasher.trash([first, second])
         // The app made a new cache in the meantime, so that one stays in the Trash.
         try write("Library/Caches/com.example.other/new", bytes: 10)
@@ -130,7 +133,7 @@ struct TrasherTests {
         try write("code/app-worktree/README.md", bytes: 10)
         let outer = home.path + "/code/app-worktree"
         let inner = outer + "/node_modules"
-        let trasher = Trasher(home: home.path)
+        let trasher = TestFolders.trasher(home: home.path)
         let report = trasher.trash([outer, inner])
         #expect(report.failed.isEmpty)
         #expect(Set(report.moved) == [outer, inner])
@@ -147,7 +150,7 @@ struct TrasherTests {
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: home.appending(path: "escape"), withDestinationURL: outside)
         // The test folders are in the real temp folder, which the Trasher would otherwise allow.
-        let trasher = Trasher(home: home.path, userTemp: TestFolders.make("T").path)
+        let trasher = TestFolders.trasher(home: home.path, userTemp: TestFolders.make("T").path)
         #expect(trasher.refusal(for: home.path) == .outsideHome)
         #expect(trasher.refusal(for: home.path + "/Library") == .protectedFolder)
         #expect(trasher.refusal(for: home.path + "/Library/Caches") == .protectedFolder)
@@ -164,7 +167,9 @@ struct TrasherTests {
         let scratch = TestFolders.make("claude")
         let session = scratch.appending(path: "-Users-me-code-app/2f1c")
         try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
-        let trasher = Trasher(home: home.path, agentScratch: scratch.path, userTemp: TestFolders.make("T").path)
+        let trasher = TestFolders.trasher(
+            home: home.path, agentScratch: scratch.path, userTemp: TestFolders.make("T").path
+        )
         #expect(trasher.refusal(for: session.path) == nil)
         #expect(trasher.refusal(for: session.deletingLastPathComponent().path) == .outsideHome)
         #expect(trasher.refusal(for: scratch.path) == .outsideHome)

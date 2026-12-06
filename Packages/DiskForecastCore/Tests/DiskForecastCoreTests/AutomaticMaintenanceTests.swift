@@ -61,7 +61,7 @@ struct AutomaticMaintenanceTests {
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let file = home.appending(path: "build.log")
         try Data("new output".utf8).write(to: file)
-        let report = Trasher(home: home.path).trash(
+        let report = TestFolders.trasher(home: home.path).trash(
             [CleanupEntry(path: file.path, bytes: 10)], openFiles: OpenFiles(processes: []), idleDays: 7
         )
         #expect(report.moved.isEmpty)

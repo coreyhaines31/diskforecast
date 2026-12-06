@@ -72,11 +72,16 @@ public struct Trasher: Sendable {
     let agentScratch: String
     /// The user's own temp folder. Only what's inside it, never the folder itself.
     let userTemp: String
+    private let moveToTrash: @Sendable (URL) throws -> URL?
 
-    public init(home: String, agentScratch: String = AgentScratch.folder, userTemp: String = UserTemp.folder) {
+    init(
+        home: String, agentScratch: String, userTemp: String,
+        moveToTrash: @escaping @Sendable (URL) throws -> URL?
+    ) {
         self.home = Self.resolved(home)
         self.agentScratch = Self.resolved(agentScratch)
         self.userTemp = Self.resolved(userTemp)
+        self.moveToTrash = moveToTrash
     }
 
     /// Why a path can't go to the Trash, or nil when it can.
@@ -165,8 +170,7 @@ public struct Trasher: Sendable {
                 if permanently {
                     try Deleter.remove(path)
                 } else {
-                    var trashed: NSURL?
-                    try FileManager.default.trashItem(at: URL(filePath: path), resultingItemURL: &trashed)
+                    let trashed = try moveToTrash(URL(filePath: path))
                     report.inTrash[path] = trashed?.path
                 }
                 report.moved.append(path)
@@ -301,6 +305,16 @@ public struct Trasher: Sendable {
             }
         }
         return failed
+    }
+}
+
+extension Trasher {
+    public init(home: String, agentScratch: String = AgentScratch.folder, userTemp: String = UserTemp.folder) {
+        self.init(home: home, agentScratch: agentScratch, userTemp: userTemp) { source in
+            var trashed: NSURL?
+            try FileManager.default.trashItem(at: source, resultingItemURL: &trashed)
+            return trashed as URL?
+        }
     }
 
     /// The path with its links resolved, so a link can't smuggle something out of home.

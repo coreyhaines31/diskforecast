@@ -52,7 +52,9 @@ struct DeleterTests {
         try write("code/app/node_modules/pkg/index.js", bytes: 100)
         let path = home.path + "/code/app/node_modules"
         let entry = CleanupEntry(path: path, bytes: 100)
-        let report = Trasher(home: home.path).trash([entry], permanently: true, openFiles: OpenFiles(processes: []))
+        let report = TestFolders.trasher(home: home.path).trash(
+            [entry], permanently: true, openFiles: OpenFiles(processes: [])
+        )
         #expect(report.moved == [path])
         #expect(report.deleted)
         #expect(report.inTrash.isEmpty)

@@ -227,7 +227,7 @@ struct WorktreeCleanupTests {
     @Test func aFinishedWorktreeIsTrashedWithItsRecords() async throws {
         let fixture = try GitFixture()
         let entry = try await finishedEntry(fixture)
-        let report = Trasher(home: fixture.base.path).trash([entry])
+        let report = TestFolders.trasher(home: fixture.base.path).trash([entry])
         #expect(report.failed.isEmpty)
         #expect(Set(report.moved) == [fixture.worktree, fixture.main + "/.git/worktrees/repo-agent"])
     }
@@ -236,7 +236,7 @@ struct WorktreeCleanupTests {
         let fixture = try GitFixture()
         let entry = try await finishedEntry(fixture)
         try Data("new idea".utf8).write(to: URL(filePath: fixture.worktree + "/draft.txt"))
-        let report = Trasher(home: fixture.base.path).trash([entry])
+        let report = TestFolders.trasher(home: fixture.base.path).trash([entry])
         #expect(report.moved.isEmpty)
         #expect(report.failed.map(\.path) == [fixture.worktree])
         #expect(report.failed.first?.reason
@@ -253,7 +253,7 @@ struct WorktreeCleanupTests {
         )
         #expect(!entry.finishedWorktree)
         // The person chose it knowing it has a changed file, so it goes.
-        #expect(Trasher(home: fixture.base.path).trash([entry]).failed.isEmpty)
+        #expect(TestFolders.trasher(home: fixture.base.path).trash([entry]).failed.isEmpty)
     }
 
     @Test func anOpenPullRequestKeepsAWorktreeOutOfSafeToClear() async throws {
@@ -277,7 +277,7 @@ struct WorktreeCleanupTests {
         let records = fixture.main + "/.git/worktrees/repo-agent"
         let entry = try #require(worktrees.entries.first)
         #expect(entry.companions == [records])
-        let trasher = Trasher(home: fixture.base.path)
+        let trasher = TestFolders.trasher(home: fixture.base.path)
         let report = trasher.trash([entry])
         #expect(Set(report.moved) == [fixture.worktree, records])
         #expect(!FileManager.default.fileExists(atPath: records))
