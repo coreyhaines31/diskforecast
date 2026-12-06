@@ -12,7 +12,8 @@ public enum AutomaticMaintenance {
         return items.filter { allowed.contains($0.id) && $0.group == .safeToClear && $0.action == .trash }
             .flatMap { item in
                 item.entries.map { entry in
-                    guard item.id == "xcode-derived-data" else { return entry }
+                    guard item.id == "xcode-derived-data", entry.companions.isEmpty,
+                          entry.original == nil, !entry.finishedWorktree else { return entry }
                     return CleanupEntry(path: entry.path, bytes: entry.bytes, name: entry.name,
                                         rebuildable: .derivedData)
                 }
