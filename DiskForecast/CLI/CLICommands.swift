@@ -31,8 +31,7 @@ final class CLICommands {
             if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
             return CLIResponse(notes: notes, cleanup: scan.items.map(CLICleanupItem.init))
         case .scan:
-            scan.scan()
-            return CLIResponse(status: status())
+            return startScan()
         case .trash:
             return await trash(request.targets ?? [], confirmed: request.confirmed ?? false)
         case .undo:
@@ -41,6 +40,14 @@ final class CLICommands {
             if let window = request.window { open(window) }
             return CLIResponse()
         }
+    }
+
+    private func startScan() -> CLIResponse {
+        guard scan.activity == nil else {
+            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.")
+        }
+        scan.scan()
+        return CLIResponse(status: status())
     }
 
     private func statusResponse() -> CLIResponse {
@@ -116,6 +123,11 @@ final class CLICommands {
                 confirmed: false, paths: entries.flatMap { [$0.path] + $0.companions }, bytes: total
             ))
         }
+        guard scan.activity == nil, !scan.isScanning else {
+            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+        }
+        scan.activity = "Moving files to Trash…"
+        defer { scan.activity = nil }
         let trasher = Trasher(home: scan.home)
         // Comparing a copy of a folder with its original can take minutes, so it runs off the main thread.
         let report = await Task.detached(priority: .userInitiated) { trasher.trash(entries) }.value
@@ -129,6 +141,9 @@ final class CLICommands {
     }
 
     private func undo() -> CLIResponse {
+        guard scan.activity == nil, !scan.isScanning else {
+            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+        }
         guard let (report, failed) = TrashHistory.undo() else {
             return CLIResponse(error: "Nothing to undo. Only the last trash run since \(Brand.name) opened "
                 + "can be undone.")

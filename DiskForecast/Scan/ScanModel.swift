@@ -91,6 +91,7 @@ final class ScanModel {
     /// `automatic` is for scans nobody is waiting on: they yield the fast cores and the disk. Asking for a
     /// scan during a slow automatic one restarts it at full speed.
     func scan(automatic: Bool = false) {
+        guard activity == nil else { return }
         if isScanning {
             guard !automatic, scanIsAutomatic else { return }
             scanner?.cancel()
