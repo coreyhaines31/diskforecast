@@ -63,7 +63,7 @@ struct HeldBuildFolderTests {
         let modules = CleanupEntry(path: home.path + "/code/web/node_modules", bytes: 10, rebuildable: .nodeModules)
         // Cloned in after the list was made.
         try write("code/api/.venv/src/forked-lib/.git/HEAD", bytes: 10)
-        let report = Trasher(home: home.path).trash([venv, modules], openFiles: OpenFiles(processes: []))
+        let report = TestFolders.trasher(home: home.path).trash([venv, modules], openFiles: OpenFiles(processes: []))
         #expect(report.moved == [modules.path])
         #expect(report.failed.map(\.path) == [venv.path])
         #expect(report.failed.map(\.reason) == ["Left alone: it holds a git checkout at src/forked-lib."])
@@ -74,7 +74,7 @@ struct HeldBuildFolderTests {
         try write("code/api/.venv/src/forked-lib/.git/HEAD", bytes: 10)
         // Listed under Worth a look with its reason, so it isn't marked rebuildable.
         let venv = CleanupEntry(path: home.path + "/code/api/.venv", bytes: 10)
-        let report = Trasher(home: home.path).trash([venv], openFiles: OpenFiles(processes: []))
+        let report = TestFolders.trasher(home: home.path).trash([venv], openFiles: OpenFiles(processes: []))
         #expect(report.moved == [venv.path])
     }
 }

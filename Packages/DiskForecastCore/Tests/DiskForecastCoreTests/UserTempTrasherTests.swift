@@ -30,7 +30,7 @@ struct UserTempTrasherTests {
         let neighbour = temp.deletingLastPathComponent().appending(path: "C/cache")
         try FileManager.default.createDirectory(at: neighbour, withIntermediateDirectories: true)
         let scratch = TestFolders.make("claude")
-        let trasher = Trasher(home: home.path, agentScratch: scratch.path, userTemp: temp.path)
+        let trasher = TestFolders.trasher(home: home.path, agentScratch: scratch.path, userTemp: temp.path)
         let leftover = temp.path + "/leftover"
         #expect(trasher.refusal(for: leftover) == nil)
         #expect(trasher.refusal(for: leftover + "/blob") == nil)
@@ -52,7 +52,9 @@ struct UserTempTrasherTests {
     @Test func leavesTempFilesARunningProgramUses() throws {
         try write("open/blob")
         let open = temp.path + "/open"
-        let trasher = Trasher(home: home.path, agentScratch: TestFolders.make("claude").path, userTemp: temp.path)
+        let trasher = TestFolders.trasher(
+            home: home.path, agentScratch: TestFolders.make("claude").path, userTemp: temp.path
+        )
         let openFiles = OpenFiles(processes: [(name: "Example", paths: [open + "/blob"])])
         let report = trasher.trash([open], openFiles: openFiles)
         #expect(report.moved.isEmpty)
@@ -62,7 +64,9 @@ struct UserTempTrasherTests {
     @Test func stillRefusesEverythingElseOutsideHome() throws {
         let outside = TestFolders.make("outside")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-        let trasher = Trasher(home: home.path, agentScratch: TestFolders.make("claude").path, userTemp: temp.path)
+        let trasher = TestFolders.trasher(
+            home: home.path, agentScratch: TestFolders.make("claude").path, userTemp: temp.path
+        )
         #expect(trasher.refusal(for: outside.path) == .outsideHome)
         let report = trasher.trash([outside.path], openFiles: OpenFiles(processes: []))
         #expect(report.moved.isEmpty)
