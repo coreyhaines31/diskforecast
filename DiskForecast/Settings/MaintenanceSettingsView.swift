@@ -26,6 +26,7 @@ struct MaintenanceSettingsView: View {
                 .disabled(!trashEnabled)
                 Toggle("Weekly check-in when there's something useful", isOn: $weeklyEnabled)
                 Button("Review My Cleanup Plan…", action: openPlan)
+                NotificationPermissionView()
             } header: {
                 Text("Stay ahead")
             } footer: {
