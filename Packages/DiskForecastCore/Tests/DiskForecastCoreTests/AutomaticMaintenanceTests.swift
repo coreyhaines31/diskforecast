@@ -69,4 +69,12 @@ struct AutomaticMaintenanceTests {
         #expect(report.failed.first?.reason.contains("Changed within 7 days") == true)
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
+
+    @Test func evenADeepOldCheckoutStaysDuringUnattendedCleanup() throws {
+        let folder = TestFolders.make("deep-checkout")
+        try FileManager.default.createDirectory(at: folder.appending(path: "a/b/c/d/e/.git"),
+                                                withIntermediateDirectories: true)
+        #expect(!AutomaticMaintenance.hasBeenIdle(folder.path, days: 7,
+                                                  now: Date().addingTimeInterval(8 * 86_400)))
+    }
 }

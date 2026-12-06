@@ -33,7 +33,7 @@ public enum AutomaticMaintenance {
     /// A folder's own date misses writes deep inside it. Unattended cleanup requires every
     /// entry to be old, readable, and on the same device. Unknown or oversized trees stay.
     public static func hasBeenIdle(_ path: String, days: Int, now: Date = Date()) -> Bool {
-        guard days >= 1 else { return false }
+        guard days >= 1, URL(filePath: path).lastPathComponent != ".git" else { return false }
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         var root = stat()
         guard lstat(path, &root) == 0, isOld(root, before: cutoff),
@@ -47,6 +47,9 @@ public enum AutomaticMaintenance {
         let deadline = Date().addingTimeInterval(5)
         var count = 0
         for case let url as URL in walk {
+            // An unattended run leaves every nested checkout, even beyond the build-folder
+            // guard's bounded search and even when it might be a clean package-manager clone.
+            guard url.lastPathComponent != ".git" else { return false }
             count += 1
             guard count <= 100_000, Date() < deadline else { return false }
             var info = stat()
