@@ -75,6 +75,28 @@ struct CLIArgumentsTests {
         #expect(throws: CLIUsageError.self) { try parse("open finder") }
     }
 
+    @Test func readsScanJobOptions() throws {
+        #expect(try parse("scan --timeout 90") == .watchScan(job: nil, timeout: 90, json: false, jsonl: false))
+        #expect(try parse("scan --wait --timeout 5m --json") == .watchScan(
+            job: nil, timeout: 300, json: true, jsonl: false
+        ))
+        #expect(try parse("scan --jsonl") == .watchScan(job: nil, timeout: nil, json: false, jsonl: true))
+        // Following a job without --wait only reports where it is; with --wait it waits the usual time.
+        #expect(try parse("scan --job ab12 --json") == .watchScan(job: "ab12", timeout: 0, json: true, jsonl: false))
+        #expect(try parse("scan --job ab12 --wait") == .watchScan(job: "ab12", timeout: nil, json: false, jsonl: false))
+        #expect(try parse("scan --cancel") == .send(CLIRequest(action: .cancelScan), json: false))
+        #expect(try parse("scan xcode-derived-data ~/Library/Caches/foo --json") == .send(
+            CLIRequest(action: .refresh, targets: ["xcode-derived-data", "~/Library/Caches/foo"]), json: true
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("scan --timeout") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --timeout 2d") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --timeout 25h") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --job --wait") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --cancel --wait") }
+        #expect(throws: CLIUsageError.self) { try parse("scan logs --wait") }
+        #expect(throws: CLIUsageError.self) { try parse("status --timeout 5m") }
+    }
+
     @Test func readsTheSpaceStatusShouldCheckFor() throws {
         #expect(try parse("status --need 5GB") == .send(
             CLIRequest(action: .status), json: false, needBytes: 5_000_000_000

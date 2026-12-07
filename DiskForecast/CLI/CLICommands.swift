@@ -10,6 +10,10 @@ final class CLICommands {
     private let open: (CLIRequest.Window) -> Void
     /// What each trash run from the command moved, so a later `diskforecast purge` can name it.
     private let batches: TrashBatchStore
+    /// The refusal while a scan or cleanup is running, which a script can retry later.
+    private static let busy = CLIResponse(
+        error: "A scan or cleanup is already running. Let it finish, then try again.", busy: true
+    )
 
     init(
         disk: DiskStatus, scan: ScanModel, snapshots: FolderSnapshotStore,
@@ -24,6 +28,14 @@ final class CLICommands {
     }
 
     func handle(_ request: CLIRequest) async -> CLIResponse {
+        var response = await respond(to: request)
+        if request.action != .open {
+            response.freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
+        }
+        return response
+    }
+
+    private func respond(to request: CLIRequest) async -> CLIResponse {
         switch request.action {
         case .status:
             return statusResponse()
@@ -43,17 +55,13 @@ final class CLICommands {
         case .open:
             request.window.map(open)
             return CLIResponse()
+        case .cancelScan:
+            return cancelScan()
+        case .refresh:
+            return await refresh(request.targets ?? [])
         case .purge:
             return await purge(request.batch ?? "", confirmed: request.confirmed ?? false)
         }
-    }
-
-    private func startScan() -> CLIResponse {
-        guard scan.activity == nil else {
-            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.")
-        }
-        scan.scan()
-        return CLIResponse(status: status())
     }
 
     private func statusResponse() -> CLIResponse {
@@ -68,7 +76,7 @@ final class CLICommands {
            gap.isWorthAStatusNote(capacityBytes: disk.capacityBytes) {
             notes.append(gap.statusNote(days: 7))
         }
-        return CLIResponse(notes: notes, status: status())
+        return CLIResponse(notes: notes, status: status(), scan: reportedJob())
     }
 
     private func status() -> CLIStatus {
@@ -119,8 +127,9 @@ final class CLICommands {
     private func cleanupItems() -> [CLICleanupItem] {
         let trashable = scan.items.filter { if case .trash = $0.action { true } else { false } }
         let use = activeUse(trashable.flatMap(\.entries))
+        let measuredAt = scan.entryMeasuredAt
         return scan.items.map { item in
-            var listed = CLICleanupItem(item)
+            var listed = CLICleanupItem(item, measuredAt: measuredAt)
             if case .trash = item.action {
                 for index in listed.entries.indices { listed.entries[index].note(use) }
             }
@@ -155,7 +164,7 @@ final class CLICommands {
             return CLIResponse(trash: report)
         }
         guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+            return Self.busy
         }
         scan.activity = "Moving files to Trash…"
         defer { scan.activity = nil }
@@ -233,7 +242,7 @@ final class CLICommands {
 
     private func undo() -> CLIResponse {
         guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+            return Self.busy
         }
         scan.activity = "Restoring files…"
         defer { scan.activity = nil }
@@ -278,7 +287,7 @@ extension CLICommands {
         }
         guard confirmed else { return CLIResponse(purge: preview) }
         guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+            return Self.busy
         }
         scan.activity = "Deleting \(Bytes.format(check.estimatedBytes)) from the Trash…"
         defer { scan.activity = nil }
@@ -310,6 +319,7 @@ extension CLICommands {
         guard scan.result != nil else { return notScannedYet() }
         var notes: [String] = []
         if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
+        if let note = staleNote() { notes.append(note) }
         guard let query else { return CLIResponse(notes: notes, cleanup: cleanupItems()) }
         // Only looked up when it's needed: every candidate on a page, or all of them for --eligible.
         // Checked the way trash previews are, companions and all, so --eligible means what trash
@@ -331,5 +341,60 @@ extension CLICommands {
         } catch {
             return CLIResponse(error: error.message)
         }
+    }
+}
+
+// Scanning, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
+    /// Stops the running scan, keeping the last complete one.
+    private func cancelScan() -> CLIResponse {
+        let note = scan.cancelScan()
+            ? "Stopped the scan. Nothing it measured was saved; the last complete scan still stands."
+            : "No scan is running."
+        return CLIResponse(notes: [note], status: status(), scan: reportedJob())
+    }
+
+    /// Starts a scan, or joins the one already running when it was asked for too. Joining an
+    /// automatic one restarts it at full speed, under a new job ID.
+    private func startScan() -> CLIResponse {
+        guard scan.activity == nil else {
+            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.", busy: true)
+        }
+        let running = scan.isScanning ? scan.job?.id : nil
+        scan.scan()
+        var job = reportedJob()
+        let joined = running != nil && running == job?.id
+        job?.attached = joined
+        return CLIResponse(status: status(), scan: job)
+    }
+
+    private func reportedJob() -> CLIScanJob? {
+        scan.job?.reported(pendingFolders: scan.pendingFolders.count)
+    }
+
+    private func refresh(_ targets: [String]) async -> CLIResponse {
+        guard scan.result != nil else { return notScannedYet() }
+        guard scan.activity == nil else {
+            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.", busy: true)
+        }
+        do {
+            let items = try await scan.refresh(targets)
+            disk.refresh()
+            let measuredAt = scan.entryMeasuredAt
+            return CLIResponse(
+                notes: ["Measured these again just now. The rest of the list is from the last scan."],
+                cleanup: items.map { CLICleanupItem($0, measuredAt: measuredAt) }
+            )
+        } catch {
+            return CLIResponse(error: error.message)
+        }
+    }
+
+    /// Says so when the cleanup list is from a scan more than 12 hours old.
+    private func staleNote() -> String? {
+        let freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
+        guard freshness.isStale, !scan.isScanning, let measuredAt = scan.finishedAt else { return nil }
+        return "This list is from a scan \(measuredAt.formatted(.relative(presentation: .named))). Measure again "
+            + "with: diskforecast scan --wait, or just what you'll clear with: diskforecast scan <id>"
     }
 }

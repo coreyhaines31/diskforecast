@@ -5,6 +5,9 @@ public enum CLICommand: Equatable, Sendable {
     /// `wait`: for scan, keep going until the scan finishes. `needBytes`: for status, check
     /// there's room for that much.
     case send(CLIRequest, json: Bool, wait: Bool = false, needBytes: Int64? = nil)
+    /// `scan` with --timeout, --job, or --jsonl: start a scan, or follow `job` without starting one,
+    /// and wait up to `timeout` seconds (nil for the usual half hour). `jsonl` prints a line per update.
+    case watchScan(job: String?, timeout: TimeInterval?, json: Bool, jsonl: Bool)
     case help
     case version
 }
@@ -34,9 +37,8 @@ public enum CLIArguments {
             try options.noPositionals()
             return .send(CLIRequest(action: .changes, days: options.days ?? 7), json: options.json)
         case "scan":
-            try options.parse(allowing: ["--wait"])
-            try options.noPositionals()
-            return .send(CLIRequest(action: .scan), json: options.json, wait: options.wait)
+            try options.parse(allowing: ["--wait", "--timeout", "--job", "--jsonl", "--cancel"])
+            return try scan(options)
         case "trash":
             try options.parse(allowing: ["--yes", "--inactive-only"])
             guard !options.positionals.isEmpty else {
@@ -75,6 +77,25 @@ public enum CLIArguments {
         }
     }
 
+    private static func scan(_ options: Options) throws(CLIUsageError) -> CLICommand {
+        let watching = options.timeout != nil || options.job != nil || options.jsonl
+        if options.cancel {
+            guard !watching, !options.wait else { throw CLIUsageError("--cancel takes no other options.") }
+            try options.noPositionals()
+            return .send(CLIRequest(action: .cancelScan), json: options.json)
+        }
+        if !options.positionals.isEmpty {
+            guard !watching, !options.wait else {
+                throw CLIUsageError("Measuring items again finishes on its own, so it takes no --wait.")
+            }
+            return .send(CLIRequest(action: .refresh, targets: options.positionals), json: options.json)
+        }
+        guard watching else { return .send(CLIRequest(action: .scan), json: options.json, wait: options.wait) }
+        // Following a job without --wait or --timeout just reports where it's got to.
+        let timeout = options.timeout ?? (options.job != nil && !options.wait && !options.jsonl ? 0 : nil)
+        return .watchScan(job: options.job, timeout: timeout, json: options.json, jsonl: options.jsonl)
+    }
+
     private static func window(_ names: [String]) throws(CLIUsageError) -> CLIRequest.Window {
         guard names.count == 1, let window = CLIRequest.Window(rawValue: names[0]) else {
             let all = CLIRequest.Window.allCases.map(\.rawValue).joined(separator: ", ")
@@ -94,6 +115,10 @@ public enum CLIArguments {
         var inactiveOnly: Bool?
         var days: Int?
         var need: Int64?
+        var timeout: TimeInterval?
+        var job: String?
+        var jsonl = false
+        var cancel = false
         /// Options added later, by name: what followed each, or "" for one that takes nothing.
         var values: [String: [String]] = [:]
 
@@ -113,13 +138,22 @@ public enum CLIArguments {
                     throw CLIUsageError("Unknown option for \(command): \(argument)")
                 }
                 switch argument {
-                case "--json": json = true
-                case "--wait": wait = true
-                case "--yes": yes = true
-                case "--inactive-only": inactiveOnly = true
-                case "--days", "--need": try parseValue(of: argument)
+                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel": turnOn(argument)
+                case "--days", "--need", "--timeout", "--job": try parseValue(of: argument)
                 default: try collect(argument)
                 }
+            }
+        }
+
+        /// Sets an on/off option like --yes.
+        private mutating func turnOn(_ option: String) {
+            switch option {
+            case "--json": json = true
+            case "--wait": wait = true
+            case "--yes": yes = true
+            case "--inactive-only": inactiveOnly = true
+            case "--jsonl": jsonl = true
+            default: cancel = true
             }
         }
 
@@ -139,7 +173,17 @@ public enum CLIArguments {
         /// Reads the value that follows an option like --days 30.
         private mutating func parseValue(of option: String) throws(CLIUsageError) {
             let value = arguments.first ?? ""
-            if option == "--days" {
+            if option == "--timeout" {
+                guard let seconds = ScanWait.seconds(value) else {
+                    throw CLIUsageError("--timeout needs a wait up to a day, like --timeout 90, 5m, or 1h.")
+                }
+                timeout = seconds
+            } else if option == "--job" {
+                guard !value.isEmpty, !value.hasPrefix("-") else {
+                    throw CLIUsageError("--job needs the ID a scan reported, like --job 3f2a9c1e.")
+                }
+                job = value
+            } else if option == "--days" {
                 guard let number = Int(value), (1...120).contains(number) else {
                     throw CLIUsageError("--days needs a number of days from 1 to 120, like --days 30.")
                 }

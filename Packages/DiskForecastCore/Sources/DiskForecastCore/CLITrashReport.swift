@@ -44,3 +44,16 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
         self.diskFull = diskFull
     }
 }
+
+/// What the last trash run put back where it was.
+public struct CLIUndoReport: Codable, Equatable, Sendable {
+    public var paths: [String]
+    public var bytes: Int64
+    public var failed: [CLITrashFailure]
+
+    public init(paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
+        self.paths = paths
+        self.bytes = bytes
+        self.failed = failed
+    }
+}

@@ -10,7 +10,9 @@ Usage:
   diskforecast changes [--days 7] [--json]
   diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
                        [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>] [--json]
-  diskforecast scan [--wait] [--json]
+  diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
+  diskforecast scan --cancel [--json]
+  diskforecast scan <id or path>... [--json]
   diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
   diskforecast undo [--json]
   diskforecast purge <batch> [--yes] [--json]
@@ -26,7 +28,11 @@ Commands:
             the part that matched, and one page of entries (50 by default), each with a stable
             candidate ID. --summary leaves out paths, --eligible keeps only what trash can move
             now, --cursor gets the next page, and --candidate fetches entries by ID.
-  scan      Measure the home folder again. --wait waits for the scan to finish.
+  scan      Measure the home folder again. --wait waits for the scan to finish. Each scan has a job
+            ID: --timeout 5m waits at most that long and exits 4 if it's still going, --job <id>
+            follows that scan without starting another, and --jsonl prints a JSON line as it goes.
+            --cancel stops it, keeping the last complete scan. With IDs or paths from the cleanup
+            list, it measures just those again, in seconds, instead of the whole home folder.
   trash     Move cleanup items (by ID) or entries (by path) to the Trash. Without --yes it
             only shows what it would move. Only what's on the cleanup list can be moved,
             and nothing is deleted: you can put it all back until you empty the Trash.
@@ -41,7 +47,8 @@ Commands:
   open      Show one of Disk Forecast's windows.
 
 Exit status:
-  0 when it worked, 1 for an error, 3 when status --need finds there isn't room.
+  0 when it worked, 1 for an error, 3 when status --need finds there isn't room, 4 when scan
+  --timeout, --job, or --jsonl finds the scan still going when the wait runs out, or Disk Forecast busy.
 
 Examples:
   diskforecast status --need 5GB
@@ -322,19 +329,11 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     return succeeded
 }
 
-/// Polls until the scan finishes, showing progress on stderr.
-func waitForScan(json asJSON: Bool) -> CLIResponse {
+/// Polls until the scan finishes, showing progress on stderr. A scan skips folders that stall, so
+/// one still running after half an hour is stuck.
+func waitForScan(_ response: CLIResponse, json asJSON: Bool) -> CLIResponse {
     if !asJSON { note("Measuring your home folder. This usually takes under a minute.") }
-    // A scan skips folders that stall, so one still running after half an hour is stuck.
-    let deadline = Date().addingTimeInterval(30 * 60)
-    while true {
-        Thread.sleep(forTimeInterval: 1)
-        if Date() > deadline { fail("The scan is still running after 30 minutes. Check Disk Forecast's menu.") }
-        guard let response = send(CLIRequest(action: .status)) else {
-            fail("Disk Forecast stopped answering during the scan.")
-        }
-        if response.error != nil || response.status?.scanning != true { return response }
-    }
+    return follow(response, following: nil, timeout: nil, json: asJSON, jsonl: false)
 }
 
 let command: CLICommand
@@ -359,12 +358,15 @@ case .send(let request, let json, let wait, let needBytes):
     }
     if request.action == .scan, response.error == nil {
         if wait {
-            if response.status?.scanning == true { response = waitForScan(json: json) }
+            if response.scanIsRunning { response = waitForScan(response, json: json) }
         } else if !json {
-            note("Measuring your home folder. Run diskforecast status to see when it's done.")
+            note("Measuring your home folder. Run diskforecast status to see when it's done"
+                + (response.scan.map { ", or wait for it with: diskforecast scan --wait --job \($0.id)" } ?? "."))
             response.status = nil
         }
     }
     if !report(response, json: json) { exit(1) }
     if response.headroom?.hasRoom == false { exit(notEnoughRoomExitCode) }
+case .watchScan(let job, let timeout, let json, let jsonl):
+    watchScan(job: job, timeout: timeout, json: json, jsonl: jsonl)
 }
