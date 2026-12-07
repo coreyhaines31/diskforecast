@@ -38,11 +38,13 @@ public enum CLIArguments {
             try options.noPositionals()
             return .send(CLIRequest(action: .scan), json: options.json, wait: options.wait)
         case "trash":
-            try options.parse(allowing: ["--yes"])
+            try options.parse(allowing: ["--yes", "--inactive-only"])
             guard !options.positionals.isEmpty else {
                 throw CLIUsageError("Name what to move, like: diskforecast trash xcode-derived-data")
             }
-            let request = CLIRequest(action: .trash, targets: options.positionals, confirmed: options.yes)
+            let request = CLIRequest(
+                action: .trash, targets: options.positionals, confirmed: options.yes, inactiveOnly: options.inactiveOnly
+            )
             return .send(request, json: options.json)
         case "open":
             try options.parse()
@@ -60,6 +62,14 @@ public enum CLIArguments {
             try options.noPositionals()
             let query = try CLICleanupQuery(options: options.values)
             return .send(CLIRequest(action: .cleanup, cleanupQuery: query), json: options.json)
+        case "purge":
+            try options.parse(allowing: ["--yes"])
+            guard options.positionals.count == 1, TrashBatch.isValidID(options.positionals[0]) else {
+                throw CLIUsageError("Name one trash batch, like: diskforecast purge 20261207-143012-3fa9c1. "
+                    + "diskforecast trash --yes prints the batch it made.")
+            }
+            let request = CLIRequest(action: .purge, confirmed: options.yes, batch: options.positionals[0])
+            return .send(request, json: options.json)
         default:
             throw CLIUsageError("Unknown command: \(name)")
         }
@@ -80,6 +90,8 @@ public enum CLIArguments {
         var json = false
         var wait = false
         var yes = false
+        /// Nil unless asked for, so requests stay as they were without it.
+        var inactiveOnly: Bool?
         var days: Int?
         var need: Int64?
         /// Options added later, by name: what followed each, or "" for one that takes nothing.
@@ -104,6 +116,7 @@ public enum CLIArguments {
                 case "--json": json = true
                 case "--wait": wait = true
                 case "--yes": yes = true
+                case "--inactive-only": inactiveOnly = true
                 case "--days", "--need": try parseValue(of: argument)
                 default: try collect(argument)
                 }

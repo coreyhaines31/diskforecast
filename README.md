@@ -148,6 +148,8 @@ diskforecast cleanup --summary --path ~/code/app   # just the totals for one pro
 diskforecast trash xcode-derived-data package-caches        # shows what would move
 diskforecast trash xcode-derived-data package-caches --yes  # moves it to the Trash
 diskforecast undo                   # puts back everything the last trash run moved
+diskforecast purge 20261207-143012-3fa9c1        # shows what deleting that trash batch would free
+diskforecast purge 20261207-143012-3fa9c1 --yes  # deletes just that batch from the Trash, for good
 ```
 
 - **`status`** shows free space (and how much of it is purgeable, which is why it can read higher than `df`), the forecast, a low-space warning, and how much is Safe to clear. With `--need 5GB` (or `500MB`, `1.5TB`) it checks whether that much fits and still leaves 20 GB free, says how much to clear if it doesn't, and exits with status 3 when there isn't room, so an agent can check before a large download, install, or build.
@@ -160,9 +162,12 @@ diskforecast undo                   # puts back everything the last trash run mo
   - Without any of these options, `cleanup --json` returns the full list exactly as before.
 - **`trash`** takes item IDs or paths from the cleanup list. Without `--yes` it only shows what it would move. It refuses anything that isn't on the list, and like the app it only ever moves things to the Trash. Empty the Trash to get the space back.
 - **`undo`** puts back everything the last trash run moved, whether it ran from Terminal or the Cleanup window. If an app has already made a new folder in the same place, that item stays in the Trash.
+- **`purge`** deletes one trash batch from the Trash for good, so the space comes back without emptying anything else in the Trash. Each `trash --yes` run prints its batch ID, and its `--json` has `batch` and `items` (where each thing was and where it is in the Trash). Disk Forecast keeps that record in `~/Library/Application Support/Disk Forecast/Trash Batches` for 30 days, so a later command can name the batch. Without `--yes` it lists each item, whether it's ready, and `estimatedBytes`. It refuses the whole batch if anything in it was put back, renamed, or replaced since it moved, leaves what a running app has open, and can't be undone. Disk Forecast does the deleting with its own access, so the terminal doesn't need Full Disk Access. The result shows `deletedBytes` (what the items measured) next to `measuredFreedBytes` (how much free space actually grew), since the two can differ.
 - **`scan`** measures again (`--wait` waits until it's done), and **`open forecast`**, **`open cleanup`**, **`open system-data`**, or **`open settings`** shows a window.
 - Add `--json` to any command for output a script or agent can read. If Disk Forecast isn't running, the command opens it in the background.
 - The command exits 0 when it worked, 1 for an error, and 3 when `status --need` finds there isn't room.
+
+**When the disk is too full for the Trash:** moving to the Trash needs a little free space, so on a full disk `trash --yes` can fail with "No space left on device" (ENOSPC). Its `--json` then has `"diskFull": true`, and whatever did move is listed with its batch. To get room back, purge a batch that's already in the Trash with `diskforecast purge <batch> --yes`, then run `trash` again. If that still isn't enough, stop and tell the user. The command never deletes outright: deleting an already-reviewed selection without the Trash is the user's decision, made in Disk Forecast's Cleanup window (**Delete Immediately**, or **Delete Instead** after a move fails). Agents shouldn't fall back to `rm`.
 
 **Installing the command:** Homebrew links it for you. If you installed from the DMG, open **Settings… › General** and click **Install…** next to **diskforecast command** (macOS asks for your password), or link it yourself:
 
