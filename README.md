@@ -181,7 +181,7 @@ diskforecast purge 20261207-143012-3fa9c1 --yes  # deletes just that batch from 
 
 Everything below is in `--json` output. New fields are only ever added; older apps leave them out.
 
-- `diskforecast capabilities --json` → `capabilities`: `appVersion`, `cliVersion`, `protocolVersion`, `cliProtocolVersion`, `operations` (each with `name`, `usage`, `changesThings`, `needsConfirmation`), `trashPurge` (always `false`: nothing here empties the Trash or deletes outright; only the person does that, in the app), and `mismatches` (plain sentences, empty when everything matches).
+- `diskforecast capabilities --json` → `capabilities`: `appVersion`, `cliVersion`, `protocolVersion`, `cliProtocolVersion`, `operations` (each with `name`, `usage`, `changesThings`, `needsConfirmation`), `trashPurge` (`true` when the command can delete one named trash batch with `diskforecast purge <batch> --yes`; emptying the whole Trash stays in the app, where the person does it), and `mismatches` (plain sentences, empty when everything matches).
 - Each `cleanup` item has `maintenance`:
   - `kind`: `trash` (use `diskforecast trash`), `toolCommand` (the owning tool's own command), or `openApp` (the person removes things in that app).
   - `prerequisites`: each with `kind` (`executable`, `daemon`, `app`), `name`, `state` (`met`, `missing`, `unknown`), `path` where found, and `detail`. A daemon that isn't running, like Docker, is `missing`. Disk Forecast never starts it.

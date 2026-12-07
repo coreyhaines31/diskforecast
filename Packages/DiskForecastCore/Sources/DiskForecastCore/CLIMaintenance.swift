@@ -282,8 +282,9 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
     public var cliProtocolVersion: Int?
     /// What the running app supports. Empty when it's too old to say.
     public var operations: [Operation]
-    /// Whether anything here can empty the Trash or delete outright. Always false: emptying the Trash
-    /// is only in the app, where the person does it.
+    /// Whether the command can delete from the Trash for good. True from apps that take
+    /// `diskforecast purge <batch> --yes`, which deletes one named trash batch and nothing else.
+    /// Emptying the whole Trash stays in the app, where the person does it.
     public var trashPurge: Bool
     /// Versions that don't match, said plainly. Empty when everything matches.
     public var mismatches: [String]
@@ -313,13 +314,15 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
             Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "undo", usage: "diskforecast undo [--json]", changesThings: true),
+            Operation(name: "purge", usage: "diskforecast purge <batch> [--yes] [--json]",
+                      changesThings: true, needsConfirmation: true),
             Operation(name: "reclaim", usage: "diskforecast reclaim <id> [--yes] [--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "open", usage: "diskforecast open forecast|cleanup|system-data|settings")
         ]
         return CLICapabilities(
             appVersion: version, protocolVersion: CLIProtocol.version, operations: operations,
-            trashPurge: false, mismatches: []
+            trashPurge: true, mismatches: []
         )
     }
 

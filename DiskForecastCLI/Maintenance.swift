@@ -38,7 +38,9 @@ func describe(_ capabilities: CLICapabilities) -> String {
         + "command \(capabilities.cliVersion ?? "unknown"), protocol \(protocolVersion)."]
     lines += capabilities.mismatches
     lines += capabilities.operations.map { "  \($0.usage)" + ($0.needsConfirmation ? "  (asks for --yes)" : "") }
-    lines.append("Emptying the Trash is only in the app. Nothing here deletes outright.")
+    lines.append(capabilities.trashPurge
+        ? "purge deletes one named trash batch for good. Emptying the whole Trash is only in the app."
+        : "Emptying the Trash is only in the app. Nothing here deletes outright.")
     return lines.joined(separator: "\n")
 }
 

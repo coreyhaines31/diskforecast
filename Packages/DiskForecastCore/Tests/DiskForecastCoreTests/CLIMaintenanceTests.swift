@@ -94,13 +94,18 @@ struct CLICapabilitiesTests {
     @Test func listsWhatTheAppSupports() throws {
         let capabilities = CLICapabilities.app(version: "2.0")
         #expect(capabilities.protocolVersion == CLIProtocol.version)
-        #expect(!capabilities.trashPurge)
+        // diskforecast purge <batch> deletes a named trash batch, so the command can purge.
+        #expect(capabilities.trashPurge)
+        let purge = try #require(capabilities.operations.first { $0.name == "purge" })
+        #expect(purge.usage == "diskforecast purge <batch> [--yes] [--json]")
+        #expect(purge.changesThings && purge.needsConfirmation)
         let names = capabilities.operations.map(\.name)
         #expect(Set(["status", "cleanup", "trash", "reclaim", "capabilities"]).isSubset(of: Set(names)))
         let confirmed = capabilities.operations.filter(\.needsConfirmation).map(\.name)
-        #expect(confirmed.sorted() == ["reclaim", "trash"])
+        #expect(confirmed.sorted() == ["purge", "reclaim", "trash"])
         // Every request the app takes is listed, so nothing it supports goes unmentioned.
-        let actions = ["status", "changes", "cleanup", "scan", "trash", "undo", "open", "capabilities", "reclaim"]
+        let actions = ["status", "changes", "cleanup", "scan", "trash", "undo", "open", "capabilities", "reclaim",
+                       "purge"]
         for action in actions { #expect(CLIRequest.Action(rawValue: action) != nil && names.contains(action)) }
     }
 
