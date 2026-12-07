@@ -24,7 +24,7 @@ public enum CLIArguments {
         switch name {
         case "help", "-h", "--help": return .help
         case "version", "-v", "--version": return .version
-        case "status", "cleanup", "undo":
+        case "status", "undo":
             try options.parse(allowing: name == "status" ? ["--need"] : [])
             try options.noPositionals()
             let request = CLIRequest(action: CLIRequest.Action(rawValue: name) ?? .status)
@@ -57,6 +57,11 @@ public enum CLIArguments {
     /// Commands added after the first few, kept apart so `parse` stays short.
     private static func parseMore(_ name: String, options: inout Options) throws(CLIUsageError) -> CLICommand {
         switch name {
+        case "cleanup":
+            try options.parse(allowing: CLICleanupQuery.switches.union(CLICleanupQuery.valueOptions))
+            try options.noPositionals()
+            let query = try CLICleanupQuery(options: options.values)
+            return .send(CLIRequest(action: .cleanup, cleanupQuery: query), json: options.json)
         case "purge":
             try options.parse(allowing: ["--yes"])
             guard options.positionals.count == 1, TrashBatch.isValidID(options.positionals[0]) else {
@@ -89,6 +94,8 @@ public enum CLIArguments {
         var inactiveOnly: Bool?
         var days: Int?
         var need: Int64?
+        /// Options added later, by name: what followed each, or "" for one that takes nothing.
+        var values: [String: [String]] = [:]
 
         init(command: String, arguments: [String]) {
             self.command = command
@@ -111,9 +118,22 @@ public enum CLIArguments {
                 case "--yes": yes = true
                 case "--inactive-only": inactiveOnly = true
                 case "--days", "--need": try parseValue(of: argument)
-                default: break
+                default: try collect(argument)
                 }
             }
+        }
+
+        /// Notes an option added later, with the value that follows it unless it's an on/off one.
+        private mutating func collect(_ option: String) throws(CLIUsageError) {
+            guard !CLICleanupQuery.switches.contains(option) else {
+                values[option, default: []].append("")
+                return
+            }
+            guard let value = arguments.first, !value.hasPrefix("-") else {
+                throw CLIUsageError("\(option) needs a value.")
+            }
+            arguments.removeFirst()
+            values[option, default: []].append(value)
         }
 
         /// Reads the value that follows an option like --days 30.

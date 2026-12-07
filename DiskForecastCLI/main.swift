@@ -8,7 +8,8 @@ the terminal.
 Usage:
   diskforecast status [--need <size>] [--json]
   diskforecast changes [--days 7] [--json]
-  diskforecast cleanup [--json]
+  diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
+                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>] [--json]
   diskforecast scan [--wait] [--json]
   diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
   diskforecast undo [--json]
@@ -21,6 +22,10 @@ Commands:
   changes   Which folders grew or shrank over the last 7 days (or --days N), and by how much.
             When free space is swinging, also which grew and shrank most from scan to scan.
   cleanup   What you can reclaim, with an ID for each item and why it's safe or worth a look.
+            Any of its options returns a bounded report instead: totals for the whole list,
+            the part that matched, and one page of entries (50 by default), each with a stable
+            candidate ID. --summary leaves out paths, --eligible keeps only what trash can move
+            now, --cursor gets the next page, and --candidate fetches entries by ID.
   scan      Measure the home folder again. --wait waits for the scan to finish.
   trash     Move cleanup items (by ID) or entries (by path) to the Trash. Without --yes it
             only shows what it would move. Only what's on the cleanup list can be moved,
@@ -309,6 +314,7 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     }
     if let changes = response.changes { sections.append(describe(changes)) }
     if let cleanup = response.cleanup { sections.append(describe(cleanup)) }
+    sections += [response.cleanupReport.map(describe)].compactMap { $0 }
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
     sections += [response.purge.map(describe)].compactMap { $0 }

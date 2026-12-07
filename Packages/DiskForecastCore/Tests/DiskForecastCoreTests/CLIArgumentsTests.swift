@@ -45,6 +45,25 @@ struct CLIArgumentsTests {
         #expect(throws: CLIUsageError.self) { try parse("purge abc --days 3") }
     }
 
+    @Test func readsCleanupFiltersAndLeavesThePlainListAlone() throws {
+        #expect(try parse("cleanup") == .send(CLIRequest(action: .cleanup), json: false))
+        let line = "cleanup --summary --group safeToClear,worthALook --id stale-builds --id logs --path ~/code/app "
+            + "--min-size 1GB --eligible --limit 20 --cursor abc:20 --json"
+        #expect(try parse(line) == .send(CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(
+            summaryOnly: true, groups: ["safeToClear", "worthALook"], items: ["stale-builds", "logs"],
+            pathPrefix: "~/code/app", minBytes: 1_000_000_000, eligibleOnly: true, limit: 20, cursor: "abc:20"
+        )), json: true))
+        #expect(try parse("cleanup --candidate a:1,b:2") == .send(
+            CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(candidates: ["a:1", "b:2"])), json: false
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --limit 0") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --min-size lots") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --group all") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --path") }
+        #expect(throws: CLIUsageError.self) { try parse("status --summary") }
+        #expect(throws: CLIUsageError.self) { try parse("trash logs --limit 3") }
+    }
+
     @Test func refusesWhatItDoesNotKnow() {
         #expect(throws: CLIUsageError.self) { try parse("forecast") }
         #expect(throws: CLIUsageError.self) { try parse("status --yes") }
