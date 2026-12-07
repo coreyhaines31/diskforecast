@@ -1,7 +1,7 @@
 import DiskForecastCore
 import Foundation
 
-// Purging, in its own file so CLICommands.swift stays short.
+// Purging, kept out of CLICommands.swift so it stays within the lint limits.
 extension CLICommands {
     /// Deletes one trash batch from the Trash for good, or says what it would delete. Only the
     /// batch's own items go, and only when every one is still exactly what was moved.
