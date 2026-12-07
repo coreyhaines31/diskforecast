@@ -298,6 +298,16 @@ extension CleanupCatalog {
                 group: .worthALook
             ) { catalog, scan in catalog.worktrees(scan, finished: false) },
             CleanupRule(
+                id: "cursor-snapshots", title: "Cursor snapshots",
+                explanation: "Copies of your projects that Cursor keeps for its Agent, by project or store, with "
+                    + "when each last changed. They aren't a cache: they can hold the checkpoints that restore "
+                    + "earlier states of an Agent chat's edits, and uploads Cursor hasn't finished. What removing "
+                    + "one loses isn't known for sure, so Disk Forecast only explains them and doesn't move them "
+                    + "to the Trash. Cursor manages this storage itself, and its updates have added limits to it. "
+                    + "Your code, settings, sign-ins, and chats aren't here.",
+                group: .worthALook, action: .useApp(name: "Cursor", bundleID: "com.todesktop.230313mzl4w4u92")
+            ) { catalog, scan in catalog.cursorSnapshots(scan) },
+            CleanupRule(
                 id: "orphaned-workspaces", title: "Editor data for deleted projects",
                 explanation: "What VS Code, Cursor, and similar editors saved about projects that are no longer on "
                     + "your Mac, like open tabs and, in Cursor, chat history.",
