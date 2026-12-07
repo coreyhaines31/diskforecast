@@ -28,6 +28,19 @@ struct CLIArgumentsTests {
         ))
     }
 
+    @Test func purgeOnlyPreviewsWithoutYes() throws {
+        #expect(try parse("purge 20261207-143012-3fa9c1") == .send(
+            CLIRequest(action: .purge, confirmed: false, batch: "20261207-143012-3fa9c1"), json: false
+        ))
+        #expect(try parse("purge 20261207-143012-3fa9c1 --yes --json") == .send(
+            CLIRequest(action: .purge, confirmed: true, batch: "20261207-143012-3fa9c1"), json: true
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("purge") }
+        #expect(throws: CLIUsageError.self) { try parse("purge a b") }
+        #expect(throws: CLIUsageError.self) { try parse("purge ../../etc") }
+        #expect(throws: CLIUsageError.self) { try parse("purge abc --days 3") }
+    }
+
     @Test func refusesWhatItDoesNotKnow() {
         #expect(throws: CLIUsageError.self) { try parse("forecast") }
         #expect(throws: CLIUsageError.self) { try parse("status --yes") }

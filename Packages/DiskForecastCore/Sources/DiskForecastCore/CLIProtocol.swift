@@ -4,7 +4,7 @@ import Foundation
 /// only the signed-in user can open, one request per connection.
 public struct CLIRequest: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case status, changes, cleanup, scan, trash, undo, open
+        case status, changes, cleanup, scan, trash, undo, open, purge
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -20,15 +20,20 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var confirmed: Bool?
     /// `open`: which window to show.
     public var window: Window?
+    /// `purge`: the trash batch to delete from the Trash for good. `confirmed` deletes it; without
+    /// it, purge only says what it would delete.
+    public var batch: String?
 
     public init(
-        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil
+        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
+        batch: String? = nil
     ) {
         self.action = action
         self.days = days
         self.targets = targets
         self.confirmed = confirmed
         self.window = window
+        self.batch = batch
     }
 }
 
@@ -44,11 +49,13 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var undo: CLIUndoReport?
     /// `status --need`: filled in by the command itself, from `status`.
     public var headroom: CLIHeadroom?
+    /// `purge`: what was, or would be, deleted from the Trash. Nil from apps older than this field.
+    public var purge: CLIPurgeReport?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
         cleanup: [CLICleanupItem]? = nil, trash: CLITrashReport? = nil, undo: CLIUndoReport? = nil,
-        headroom: CLIHeadroom? = nil
+        headroom: CLIHeadroom? = nil, purge: CLIPurgeReport? = nil
     ) {
         self.error = error
         self.notes = notes
@@ -58,6 +65,7 @@ public struct CLIResponse: Codable, Equatable, Sendable {
         self.trash = trash
         self.undo = undo
         self.headroom = headroom
+        self.purge = purge
     }
 }
 
@@ -319,14 +327,30 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
     public var confirmed: Bool
     /// What was moved, or what would be.
     public var paths: [String]
+    /// What was moved to the Trash, or would be. Moving doesn't free space; see `measuredFreedBytes`.
     public var bytes: Int64
     public var failed: [CLITrashFailure]
+    /// The batch the moves were recorded as, for `diskforecast purge <batch>`. Like the three below, nil
+    /// for a preview, when nothing moved, and from apps older than these fields.
+    public var batch: String?
+    public var items: [CLITrashedItem]?
+    /// How much free space grew while moving, measured. Near zero: the Trash still holds it.
+    public var measuredFreedBytes: Int64?
+    /// True when a move failed because the disk had no room left, which even the Trash needs.
+    public var diskFull: Bool?
 
-    public init(confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
+    public init(
+        confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = [], batch: String? = nil,
+        items: [CLITrashedItem]? = nil, measuredFreedBytes: Int64? = nil, diskFull: Bool? = nil
+    ) {
         self.confirmed = confirmed
         self.paths = paths
         self.bytes = bytes
         self.failed = failed
+        self.batch = batch
+        self.items = items
+        self.measuredFreedBytes = measuredFreedBytes
+        self.diskFull = diskFull
     }
 }
 
