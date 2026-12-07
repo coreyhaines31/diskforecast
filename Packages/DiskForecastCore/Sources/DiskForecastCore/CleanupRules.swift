@@ -195,6 +195,13 @@ extension CleanupCatalog {
                 group: .safeToClear
             ) { catalog, _ in catalog.fixed(["Library/Developer/CoreSimulator/Caches"]) },
             CleanupRule(
+                id: "simulator-devices", title: "Simulators",
+                explanation: "Each simulator's installed apps and their data. Delete the ones you don't use with "
+                    + "simctl from System Data, which shows when each was last used and keeps any that's running. "
+                    + "Runtimes and the caches CoreSimulator shares are listed there separately.",
+                group: .worthALook, action: .useTool("simctl")
+            ) { catalog, scan in catalog.simulatorDevices(scan) },
+            CleanupRule(
                 id: "xcode-archives", title: "Xcode archives",
                 explanation: "Builds you archived for release. Keep the ones you still need to read crash reports for.",
                 group: .worthALook
