@@ -142,8 +142,12 @@ public struct CLIStatus: Codable, Equatable, Sendable {
     /// this field.
     public var lowestFreeBytesToday: Int64?
     /// What the Trash holds, as last measured. Nil when it couldn't be read, and from apps older
-    /// than this field.
+    /// than this field. Also nil while the Trash has changed since it was measured and the new size
+    /// isn't in yet, so a stale size, zero included, never reads as current.
     public var trashBytes: Int64?
+    /// How `trashBytes` was measured: when, whether the Trash changed since, or why it couldn't be
+    /// read. Nil from apps older than this field.
+    public var trashMeasurement: CLITrashMeasurement?
 
     public init(
         freeBytes: Int64, capacityBytes: Int64, purgeableBytes: Int64, outlook: String, forecast: String,
