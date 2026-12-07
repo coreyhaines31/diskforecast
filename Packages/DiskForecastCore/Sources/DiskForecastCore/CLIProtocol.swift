@@ -20,15 +20,20 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var confirmed: Bool?
     /// `open`: which window to show.
     public var window: Window?
+    /// `trash`: move only what no running program is using, and leave the rest without counting it
+    /// as a failure. Nil from commands older than this field.
+    public var inactiveOnly: Bool?
 
     public init(
-        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil
+        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
+        inactiveOnly: Bool? = nil
     ) {
         self.action = action
         self.days = days
         self.targets = targets
         self.confirmed = confirmed
         self.window = window
+        self.inactiveOnly = inactiveOnly
     }
 }
 
@@ -312,6 +317,11 @@ public struct CLICleanupEntry: Codable, Equatable, Sendable {
     /// A worktree branch's pull request: open, merged, closed, none, or unknown. Only present
     /// when pull request checks are on in Settings.
     public var pullRequest: String?
+    /// What a running program is using in it, which a trash run leaves in place. Only present
+    /// when something is.
+    public var blocked: [CLIBlockedPath]?
+    /// What can go without quitting anything. Only present when something in it is in use.
+    public var eligibleBytes: Int64?
 }
 
 public struct CLITrashReport: Codable, Equatable, Sendable {
@@ -321,6 +331,16 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
     public var paths: [String]
     public var bytes: Int64
     public var failed: [CLITrashFailure]
+    /// What can go without quitting anything, as checked when this ran. Nil from apps older than
+    /// this field.
+    public var eligible: [CLIEligiblePath]?
+    public var eligibleBytes: Int64?
+    /// What running programs are using, which stays where it is. Nil from apps older than this field.
+    public var blocked: [CLIBlockedPath]?
+    public var blockedBytes: Int64?
+    /// Whether only what nothing is using was asked for. Then `paths` and `bytes` leave out what's
+    /// blocked, and blocked paths aren't failures.
+    public var inactiveOnly: Bool?
 
     public init(confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
         self.confirmed = confirmed
