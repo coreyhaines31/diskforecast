@@ -67,6 +67,15 @@ extension CleanupCatalog {
                 group: .worthALook
             ) { catalog, scan in catalog.children(of: ".cache/huggingface/hub", in: scan) { $0.hasPrefix(".") } },
             CleanupRule(
+                id: "cotypist-models", title: "Cotypist models",
+                explanation: "Language models Cotypist downloaded to suggest text as you type, each listed by "
+                    + "name. Each is a download of a gigabyte or more: to get one back, choose it again in "
+                    + "Cotypist's settings and it downloads again. Disk Forecast can't tell which model Cotypist "
+                    + "has selected, so only remove ones you've switched away from; one Cotypist has open stays "
+                    + "where it is. Cotypist's settings and history aren't touched.",
+                group: .worthALook
+            ) { catalog, scan in catalog.cotypistModels(scan) },
+            CleanupRule(
                 id: "screen-recordings", title: "Screen recordings",
                 explanation: "Screen and audio history that Screenpipe or Rewind records so you can search it. "
                     + "Moving it to the Trash erases that history, so quit the app first. Lowering the app's "
