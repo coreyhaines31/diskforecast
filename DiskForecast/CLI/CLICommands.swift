@@ -234,6 +234,36 @@ final class CLICommands {
         return (fromList + selections.map(\.entry), selections)
     }
 
+    private func undo() -> CLIResponse {
+        guard scan.activity == nil, !scan.isScanning else {
+            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+        }
+        scan.activity = "Restoring files…"
+        defer { scan.activity = nil }
+        guard let (report, failed) = TrashHistory.undo() else {
+            return CLIResponse(error: "Nothing to undo. Only the last trash run since \(Brand.name) opened "
+                + "can be undone.")
+        }
+        let failedPaths = Set(failed.map(\.path))
+        let putBack = report.moved.filter { !failedPaths.contains($0) }
+        disk.refresh()
+        scan.activity = nil
+        scan.scan()
+        return CLIResponse(undo: CLIUndoReport(
+            paths: putBack, bytes: putBack.reduce(0) { $0 + (report.movedSizes[$1] ?? 0) },
+            failed: failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }
+        ))
+    }
+
+    private func notScannedYet() -> CLIResponse {
+        CLIResponse(error: scan.isScanning
+            ? "The first scan is still running. Try again when it's done, or run: diskforecast scan --wait"
+            : "Nothing's been measured yet. Run: diskforecast scan --wait")
+    }
+}
+
+// Purging, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
     /// Deletes one trash batch from the Trash for good, or says what it would delete. Only the
     /// batch's own items go, and only when every one is still exactly what was moved.
     private func purge(_ id: String, confirmed: Bool) async -> CLIResponse {
@@ -273,32 +303,5 @@ final class CLICommands {
         result.freeBytesAfter = disk.freeBytes
         result.failed = report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }
         return CLIResponse(notes: freed.fellShort ? [freed.summary] : [], purge: result)
-    }
-
-    private func undo() -> CLIResponse {
-        guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
-        }
-        scan.activity = "Restoring files…"
-        defer { scan.activity = nil }
-        guard let (report, failed) = TrashHistory.undo() else {
-            return CLIResponse(error: "Nothing to undo. Only the last trash run since \(Brand.name) opened "
-                + "can be undone.")
-        }
-        let failedPaths = Set(failed.map(\.path))
-        let putBack = report.moved.filter { !failedPaths.contains($0) }
-        disk.refresh()
-        scan.activity = nil
-        scan.scan()
-        return CLIResponse(undo: CLIUndoReport(
-            paths: putBack, bytes: putBack.reduce(0) { $0 + (report.movedSizes[$1] ?? 0) },
-            failed: failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }
-        ))
-    }
-
-    private func notScannedYet() -> CLIResponse {
-        CLIResponse(error: scan.isScanning
-            ? "The first scan is still running. Try again when it's done, or run: diskforecast scan --wait"
-            : "Nothing's been measured yet. Run: diskforecast scan --wait")
     }
 }
