@@ -57,3 +57,13 @@ public struct CLIUndoReport: Codable, Equatable, Sendable {
         self.failed = failed
     }
 }
+
+public struct CLITrashFailure: Codable, Equatable, Sendable {
+    public var path: String
+    public var reason: String
+
+    public init(path: String, reason: String) {
+        self.path = path
+        self.reason = reason
+    }
+}

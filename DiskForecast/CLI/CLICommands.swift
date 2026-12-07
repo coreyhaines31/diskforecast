@@ -55,10 +55,10 @@ final class CLICommands {
         case .open:
             request.window.map(open)
             return CLIResponse()
-        case .cancelScan:
-            return cancelScan()
-        case .refresh:
-            return await refresh(request.targets ?? [])
+        case .capabilities, .reclaim:
+            return await maintenance(request)
+        case .cancelScan, .refresh:
+            return await rescan(request)
         case .purge:
             return await purge(request.batch ?? "", confirmed: request.confirmed ?? false)
         }
@@ -282,7 +282,7 @@ extension CLICommands {
         var notes: [String] = []
         if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
         if let note = staleNote() { notes.append(note) }
-        guard let query else { return CLIResponse(notes: notes, cleanup: cleanupItems()) }
+        guard let query else { return CLIResponse(notes: notes, cleanup: ToolReclaim.checked(cleanupItems())) }
         // Only looked up when it's needed: every candidate on a page, or all of them for --eligible.
         // Checked the way trash previews are, companions and all, so --eligible means what trash
         // could move now.
@@ -314,6 +314,12 @@ extension CLICommands {
             ? "Stopped the scan. Nothing it measured was saved; the last complete scan still stands."
             : "No scan is running."
         return CLIResponse(notes: [note], status: status(), scan: reportedJob())
+    }
+
+    /// `scan --cancel`, or `scan <id or path>…`.
+    private func rescan(_ request: CLIRequest) async -> CLIResponse {
+        if request.action == .cancelScan { return cancelScan() }
+        return await refresh(request.targets ?? [])
     }
 
     /// Starts a scan, or joins the one already running when it was asked for too. Joining an
@@ -358,5 +364,22 @@ extension CLICommands {
         guard freshness.isStale, !scan.isScanning, let measuredAt = scan.finishedAt else { return nil }
         return "This list is from a scan \(measuredAt.formatted(.relative(presentation: .named))). Measure again "
             + "with: diskforecast scan --wait, or just what you'll clear with: diskforecast scan <id>"
+    }
+}
+
+// Capabilities and reclaim, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
+    /// `capabilities` and `reclaim`.
+    private func maintenance(_ request: CLIRequest) async -> CLIResponse {
+        guard request.action == .reclaim else {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            var response = CLIResponse()
+            response.capabilities = .app(version: version)
+            return response
+        }
+        guard scan.result != nil else { return notScannedYet() }
+        return await ToolReclaim.reclaim(
+            request.targets?.first ?? "", confirmed: request.confirmed ?? false, scan: scan, disk: disk
+        )
     }
 }

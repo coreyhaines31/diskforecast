@@ -58,7 +58,8 @@ final class CLIServer: Sendable {
         unlink(path)
     }
 
-    private static func isAnswering(_ path: String) -> Bool {
+    /// Whether something is listening on the socket at `path`. Connecting starts nothing.
+    static func isAnswering(_ path: String) -> Bool {
         let probe = socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0, var address = address(path) else { return false }
         defer { close(probe) }
@@ -123,6 +124,9 @@ final class CLIServer: Sendable {
     }
 
     private static func reply(_ response: CLIResponse, to client: Int32) {
+        var response = response
+        response.appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        response.protocolVersion = CLIProtocol.version
         if let data = try? CLIProtocol.encoder().encode(response) {
             data.withUnsafeBytes { raw in
                 var offset = 0
