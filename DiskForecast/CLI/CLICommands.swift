@@ -312,11 +312,15 @@ extension CLICommands {
         if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
         guard let query else { return CLIResponse(notes: notes, cleanup: cleanupItems()) }
         // Only looked up when it's needed: every candidate on a page, or all of them for --eligible.
+        // Checked the way trash previews are, companions and all, so --eligible means what trash
+        // could move now.
         var openFiles: OpenFiles?
-        let inUse = { (path: String) -> String? in
+        let (result, home) = (scan.result, scan.home)
+        let inUse = { (entry: CleanupEntry) -> String? in
             let current = openFiles ?? OpenFiles.current()
             openFiles = current
-            return Trasher.busy([CleanupEntry(path: path, bytes: 0)], openFiles: current).keys.first
+            let use = ActiveUse.check([entry], openFiles: current, home: home) { result?.allocatedSize(of: $0) }
+            return use.blocked.first?.programs.first?.name
         }
         do {
             let report = try CLICleanupReport(

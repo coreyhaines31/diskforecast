@@ -183,10 +183,11 @@ extension CLICleanupReport {
         return value
     }
 
-    /// Answers `query` from the cleanup list. `inUse` names the program using a path, if any.
+    /// Answers `query` from the cleanup list. `inUse` names a program using an entry, or any of its
+    /// companions or parts, if one is.
     public init(
         items: [CleanupItem], query: CLICleanupQuery, home: String, scannedAt: Date?, scanning: Bool,
-        now: Date = Date(), inUse: (String) -> String? = { _ in nil }
+        now: Date = Date(), inUse: (CleanupEntry) -> String? = { _ in nil }
     ) throws(CLIUsageError) {
         snapshot = Self.snapshotID(of: items, scannedAt: scannedAt)
         self.scannedAt = scannedAt
@@ -236,7 +237,7 @@ extension CLICleanupReport {
     /// One page of `matches`, from the cursor on, and what it left out.
     private static func page(
         _ matches: [(CleanupItem, CleanupEntry)], query: CLICleanupQuery, snapshot: String,
-        inUse: (String) -> String?
+        inUse: (CleanupEntry) -> String?
     ) throws(CLIUsageError) -> Page {
         let offset = try offset(of: query.cursor, snapshot: snapshot)
         let slice = matches.dropFirst(offset).prefix(min(max(query.limit ?? defaultLimit, 1), maxLimit))
@@ -269,7 +270,8 @@ extension CLICleanupReport {
 
     /// Largest first, then by path and item, so pages are the same every time for one snapshot.
     private static func filter(
-        _ all: [(CleanupItem, CleanupEntry)], by query: CLICleanupQuery, home: String, inUse: (String) -> String?
+        _ all: [(CleanupItem, CleanupEntry)], by query: CLICleanupQuery, home: String,
+        inUse: (CleanupEntry) -> String?
     ) throws(CLIUsageError) -> [(CleanupItem, CleanupEntry)] {
         var groups: Set<CleanupGroup>?
         for name in query.groups ?? [] {
@@ -321,15 +323,15 @@ extension CLICleanupReport {
     }
 
     private static func ineligibility(
-        _ item: CleanupItem, _ entry: CleanupEntry, inUse: (String) -> String?
+        _ item: CleanupItem, _ entry: CleanupEntry, inUse: (CleanupEntry) -> String?
     ) -> String? {
         if let tool = CLICleanupItem(item).tool { return "Reclaimed with \(tool)'s own command, not the Trash." }
-        if let user = inUse(entry.path) { return "\(user) is using it. Quit \(user) first." }
+        if let user = inUse(entry) { return "\(user) is using it. Quit \(user) first." }
         return nil
     }
 
     private static func candidate(
-        _ item: CleanupItem, _ entry: CleanupEntry, inUse: (String) -> String?
+        _ item: CleanupItem, _ entry: CleanupEntry, inUse: (CleanupEntry) -> String?
     ) -> CLICleanupCandidate {
         let reason = ineligibility(item, entry, inUse: inUse)
         return CLICleanupCandidate(

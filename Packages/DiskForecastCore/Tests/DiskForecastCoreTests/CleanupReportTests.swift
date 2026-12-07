@@ -29,7 +29,7 @@ struct CleanupReportTests {
 
     private func report(
         _ query: CLICleanupQuery, items: [CleanupItem]? = nil, now: Date? = nil,
-        inUse: @escaping (String) -> String? = { _ in nil }
+        inUse: @escaping (CleanupEntry) -> String? = { _ in nil }
     ) throws -> CLICleanupReport {
         try CLICleanupReport(
             items: items ?? self.items, query: query, home: home, scannedAt: scanned, scanning: false,
@@ -64,11 +64,11 @@ struct CleanupReportTests {
         let big = try report(CLICleanupQuery(items: ["stale-builds", "docker"], minBytes: 500))
         #expect(big.candidates?.map(\.bytes) == [900, 500])
         let busy = home + "/code/other/node_modules"
-        let eligible = try report(CLICleanupQuery(eligibleOnly: true)) { $0 == busy ? "Xcode" : nil }
+        let eligible = try report(CLICleanupQuery(eligibleOnly: true)) { $0.path == busy ? "Xcode" : nil }
         #expect(eligible.candidates?.map(\.path) == [
             home + "/code/application/target", home + "/code/app/node_modules", home + "/Downloads/big.dmg"
         ])
-        let all = try report(CLICleanupQuery()) { $0 == busy ? "Xcode" : nil }
+        let all = try report(CLICleanupQuery()) { $0.path == busy ? "Xcode" : nil }
         let blocked = all.candidates?.filter { !$0.eligible }.map(\.item)
         #expect(blocked == ["docker", "stale-builds"])
         #expect(throws: CLIUsageError.self) { try report(CLICleanupQuery(groups: ["everything"])) }
