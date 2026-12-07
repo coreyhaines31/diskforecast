@@ -20,15 +20,19 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var confirmed: Bool?
     /// `open`: which window to show.
     public var window: Window?
+    /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
+    public var cleanupQuery: CLICleanupQuery?
 
     public init(
-        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil
+        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
+        cleanupQuery: CLICleanupQuery? = nil
     ) {
         self.action = action
         self.days = days
         self.targets = targets
         self.confirmed = confirmed
         self.window = window
+        self.cleanupQuery = cleanupQuery
     }
 }
 
@@ -44,11 +48,13 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var undo: CLIUndoReport?
     /// `status --need`: filled in by the command itself, from `status`.
     public var headroom: CLIHeadroom?
+    /// `cleanup` with a query: the part of the list asked for. Nil from apps older than this field.
+    public var cleanupReport: CLICleanupReport?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
         cleanup: [CLICleanupItem]? = nil, trash: CLITrashReport? = nil, undo: CLIUndoReport? = nil,
-        headroom: CLIHeadroom? = nil
+        headroom: CLIHeadroom? = nil, cleanupReport: CLICleanupReport? = nil
     ) {
         self.error = error
         self.notes = notes
@@ -58,6 +64,7 @@ public struct CLIResponse: Codable, Equatable, Sendable {
         self.trash = trash
         self.undo = undo
         self.headroom = headroom
+        self.cleanupReport = cleanupReport
     }
 }
 

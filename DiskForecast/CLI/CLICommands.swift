@@ -26,10 +26,7 @@ final class CLICommands {
         case .changes:
             return changes(days: request.days ?? 7)
         case .cleanup:
-            guard scan.result != nil else { return notScannedYet() }
-            var notes: [String] = []
-            if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
-            return CLIResponse(notes: notes, cleanup: scan.items.map(CLICleanupItem.init))
+            return cleanup(request.cleanupQuery)
         case .scan:
             return startScan()
         case .trash:
@@ -39,6 +36,30 @@ final class CLICommands {
         case .open:
             if let window = request.window { open(window) }
             return CLIResponse()
+        }
+    }
+
+    /// The whole cleanup list, or with a query, just the part asked for.
+    private func cleanup(_ query: CLICleanupQuery?) -> CLIResponse {
+        guard scan.result != nil else { return notScannedYet() }
+        var notes: [String] = []
+        if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
+        guard let query else { return CLIResponse(notes: notes, cleanup: scan.items.map(CLICleanupItem.init)) }
+        // Only looked up when it's needed: every candidate on a page, or all of them for --eligible.
+        var openFiles: OpenFiles?
+        let inUse = { (path: String) -> String? in
+            let current = openFiles ?? OpenFiles.current()
+            openFiles = current
+            return Trasher.busy([CleanupEntry(path: path, bytes: 0)], openFiles: current).keys.first
+        }
+        do {
+            let report = try CLICleanupReport(
+                items: scan.items, query: query, home: scan.home, scannedAt: scan.finishedAt,
+                scanning: scan.isScanning, inUse: inUse
+            )
+            return CLIResponse(notes: notes, cleanupReport: report)
+        } catch {
+            return CLIResponse(error: error.message)
         }
     }
 
