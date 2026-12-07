@@ -155,8 +155,14 @@ diskforecast undo                   # puts back everything the last trash run mo
 - **`trash`** takes item IDs or paths from the cleanup list. Without `--yes` it only shows what it would move. It refuses anything that isn't on the list, and like the app it only ever moves things to the Trash. Empty the Trash to get the space back.
 - **`undo`** puts back everything the last trash run moved, whether it ran from Terminal or the Cleanup window. If an app has already made a new folder in the same place, that item stays in the Trash.
 - **`scan`** measures again (`--wait` waits until it's done), and **`open forecast`**, **`open cleanup`**, **`open system-data`**, or **`open settings`** shows a window.
+  - Each scan has a job ID, and `status --json` and `scan --json` report it under `scan`: its phase (`measuring`, `listing`, `done`, or `cancelled`), elapsed seconds, when it last made progress, and how many files, bytes, and folders it has measured. Asking for a scan while one is running joins it (`"attached": true`) instead of starting another.
+  - `--timeout 5m` (or `90`, `90s`, `1h`) waits at most that long. If the scan is still going, it prints where it got to and exits 4, and `diskforecast scan --wait --job <id>` picks up where it left off without starting a new scan. `--job <id>` on its own just reports that scan.
+  - `--jsonl` prints a JSON line every couple of seconds while the scan runs (`{"event":"progress","scan":{…}}`), then one with the result (`{"event":"result","response":{…}}`).
+  - `--cancel` stops a running scan. Nothing it measured is saved, so the last complete scan, its cleanup list, and the folder sizes `changes` compares stay as they were.
+  - `diskforecast scan <id or path>…` measures just those cleanup items or entries again, in seconds, for an urgent cleanup that can't wait for the whole home folder. Moving them still goes through `trash`, which checks each one again first.
+- Every `--json` answer (except `open`) has `freshness`: `fresh`, `stale` (the last complete scan is over 12 hours old), or `none`, with when it was measured and whether a new scan is running. `cleanup` also notes a stale list, and entries measured again on their own carry `measuredAt`. A refusal because a scan or cleanup is already running has `"busy": true`.
 - Add `--json` to any command for output a script or agent can read. If Disk Forecast isn't running, the command opens it in the background.
-- The command exits 0 when it worked, 1 for an error, and 3 when `status --need` finds there isn't room.
+- The command exits 0 when it worked, 1 for an error, 3 when `status --need` finds there isn't room, and 4 when `scan --timeout`, `--job`, or `--jsonl` finds the scan still going when its wait runs out, or Disk Forecast busy with a cleanup.
 
 **Installing the command:** Homebrew links it for you. If you installed from the DMG, open **Settings… › General** and click **Install…** next to **diskforecast command** (macOS asks for your password), or link it yourself:
 
