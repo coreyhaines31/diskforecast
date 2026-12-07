@@ -71,16 +71,9 @@ enum ToolReclaim {
             return response(report, error: "There's no command Disk Forecast can run for \(item.title).")
         }
         let environment = ["PATH": (program as NSString).deletingLastPathComponent + ":" + Shell.searchPath]
-        if maintenance.tool == "docker", maintenance.missing.isEmpty {
-            // Docker is running, so it can say what a prune would free.
-            let output = await Shell.run(program, ["system", "df", "--format", "{{json .}}"])
-            let usage = Docker.parse(output.text)
-            if output.succeeded, !usage.isEmpty {
-                maintenance.reclaim = .eligible(
-                    usage.reduce(0) { $0 + $1.reclaimableBytes }, of: item.bytes,
-                    note: "What docker system df says is unused. A prune can free less: volumes stay."
-                )
-            }
+        if maintenance.tool == "docker", maintenance.missing.isEmpty,
+           let estimate = await dockerEstimate(program, bytes: item.bytes) {
+            maintenance.reclaim = estimate
         }
         var report = CLIReclaimReport(id: id, confirmed: false, maintenance: maintenance, executable: program)
         if let missing = maintenance.missing.first {
@@ -88,7 +81,9 @@ enum ToolReclaim {
         }
         guard confirmed else { return response(report) }
         guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+            return CLIResponse(
+                error: "A scan or cleanup is already running. Let it finish, then try again.", busy: true
+            )
         }
         scan.activity = "Running \(operation.argv.joined(separator: " "))…"
         defer { scan.activity = nil }
@@ -105,6 +100,17 @@ enum ToolReclaim {
         answer.notes = ["The cleanup list still shows the sizes from the last scan. Measure again with: "
             + "diskforecast scan --wait"]
         return answer
+    }
+
+    /// What `docker system df` says a prune would free. Only asked while Docker is running.
+    private static func dockerEstimate(_ docker: String, bytes: Int64) async -> CLIReclaimEstimate? {
+        let output = await Shell.run(docker, ["system", "df", "--format", "{{json .}}"])
+        let usage = Docker.parse(output.text)
+        guard output.succeeded, !usage.isEmpty else { return nil }
+        return .eligible(
+            usage.reduce(0) { $0 + $1.reclaimableBytes }, of: bytes,
+            note: "What docker system df says is unused. A prune can free less: volumes stay."
+        )
     }
 
     private static func response(_ report: CLIReclaimReport, error: String? = nil) -> CLIResponse {

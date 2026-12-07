@@ -304,10 +304,13 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
         let operations = [
             Operation(name: "status", usage: "diskforecast status [--need <size>] [--json]"),
             Operation(name: "changes", usage: "diskforecast changes [--days 7] [--json]"),
-            Operation(name: "cleanup", usage: "diskforecast cleanup [--json]"),
+            Operation(name: "cleanup", usage: "diskforecast cleanup [--summary] [--group <g>] [--id <id>] "
+                + "[--path <dir>] [--min-size <size>] [--eligible] [--limit <n>] [--cursor <c>] "
+                + "[--candidate <id>] [--json]"),
             Operation(name: "capabilities", usage: "diskforecast capabilities [--json]"),
-            Operation(name: "scan", usage: "diskforecast scan [--wait] [--json]", changesThings: true),
-            Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--json]",
+            Operation(name: "scan", usage: "diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] "
+                + "[--jsonl] [--cancel] [<id or path>...] [--json]", changesThings: true),
+            Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "undo", usage: "diskforecast undo [--json]", changesThings: true),
             Operation(name: "reclaim", usage: "diskforecast reclaim <id> [--yes] [--json]",

@@ -26,6 +26,42 @@ struct CLIArgumentsTests {
         #expect(try parse("trash logs --yes") == .send(
             CLIRequest(action: .trash, targets: ["logs"], confirmed: true), json: false
         ))
+        #expect(try parse("trash agent-leftovers --inactive-only --json") == .send(
+            CLIRequest(action: .trash, targets: ["agent-leftovers"], confirmed: false, inactiveOnly: true), json: true
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --inactive-only") }
+    }
+
+    @Test func purgeOnlyPreviewsWithoutYes() throws {
+        #expect(try parse("purge 20261207-143012-3fa9c1") == .send(
+            CLIRequest(action: .purge, confirmed: false, batch: "20261207-143012-3fa9c1"), json: false
+        ))
+        #expect(try parse("purge 20261207-143012-3fa9c1 --yes --json") == .send(
+            CLIRequest(action: .purge, confirmed: true, batch: "20261207-143012-3fa9c1"), json: true
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("purge") }
+        #expect(throws: CLIUsageError.self) { try parse("purge a b") }
+        #expect(throws: CLIUsageError.self) { try parse("purge ../../etc") }
+        #expect(throws: CLIUsageError.self) { try parse("purge abc --days 3") }
+    }
+
+    @Test func readsCleanupFiltersAndLeavesThePlainListAlone() throws {
+        #expect(try parse("cleanup") == .send(CLIRequest(action: .cleanup), json: false))
+        let line = "cleanup --summary --group safeToClear,worthALook --id stale-builds --id logs --path ~/code/app "
+            + "--min-size 1GB --eligible --limit 20 --cursor abc:20 --json"
+        #expect(try parse(line) == .send(CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(
+            summaryOnly: true, groups: ["safeToClear", "worthALook"], items: ["stale-builds", "logs"],
+            pathPrefix: "~/code/app", minBytes: 1_000_000_000, eligibleOnly: true, limit: 20, cursor: "abc:20"
+        )), json: true))
+        #expect(try parse("cleanup --candidate a:1,b:2") == .send(
+            CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(candidates: ["a:1", "b:2"])), json: false
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --limit 0") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --min-size lots") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --group all") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --path") }
+        #expect(throws: CLIUsageError.self) { try parse("status --summary") }
+        #expect(throws: CLIUsageError.self) { try parse("trash logs --limit 3") }
     }
 
     @Test func refusesWhatItDoesNotKnow() {
@@ -37,6 +73,28 @@ struct CLIArgumentsTests {
         #expect(throws: CLIUsageError.self) { try parse("trash") }
         #expect(throws: CLIUsageError.self) { try parse("open") }
         #expect(throws: CLIUsageError.self) { try parse("open finder") }
+    }
+
+    @Test func readsScanJobOptions() throws {
+        #expect(try parse("scan --timeout 90") == .watchScan(job: nil, timeout: 90, json: false, jsonl: false))
+        #expect(try parse("scan --wait --timeout 5m --json") == .watchScan(
+            job: nil, timeout: 300, json: true, jsonl: false
+        ))
+        #expect(try parse("scan --jsonl") == .watchScan(job: nil, timeout: nil, json: false, jsonl: true))
+        // Following a job without --wait only reports where it is; with --wait it waits the usual time.
+        #expect(try parse("scan --job ab12 --json") == .watchScan(job: "ab12", timeout: 0, json: true, jsonl: false))
+        #expect(try parse("scan --job ab12 --wait") == .watchScan(job: "ab12", timeout: nil, json: false, jsonl: false))
+        #expect(try parse("scan --cancel") == .send(CLIRequest(action: .cancelScan), json: false))
+        #expect(try parse("scan xcode-derived-data ~/Library/Caches/foo --json") == .send(
+            CLIRequest(action: .refresh, targets: ["xcode-derived-data", "~/Library/Caches/foo"]), json: true
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("scan --timeout") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --timeout 2d") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --timeout 25h") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --job --wait") }
+        #expect(throws: CLIUsageError.self) { try parse("scan --cancel --wait") }
+        #expect(throws: CLIUsageError.self) { try parse("scan logs --wait") }
+        #expect(throws: CLIUsageError.self) { try parse("status --timeout 5m") }
     }
 
     @Test func readsTheSpaceStatusShouldCheckFor() throws {

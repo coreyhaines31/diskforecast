@@ -8,10 +8,14 @@ the terminal.
 Usage:
   diskforecast status [--need <size>] [--json]
   diskforecast changes [--days 7] [--json]
-  diskforecast cleanup [--json]
-  diskforecast scan [--wait] [--json]
-  diskforecast trash <id or path>... [--yes] [--json]
+  diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
+                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>] [--json]
+  diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
+  diskforecast scan --cancel [--json]
+  diskforecast scan <id or path>... [--json]
+  diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
   diskforecast undo [--json]
+  diskforecast purge <batch> [--yes] [--json]
   diskforecast reclaim <id> [--yes] [--json]
   diskforecast capabilities [--json]
   diskforecast open forecast|cleanup|system-data|settings
@@ -22,11 +26,26 @@ Commands:
   changes   Which folders grew or shrank over the last 7 days (or --days N), and by how much.
             When free space is swinging, also which grew and shrank most from scan to scan.
   cleanup   What you can reclaim, with an ID for each item and why it's safe or worth a look.
-  scan      Measure the home folder again. --wait waits for the scan to finish.
+            Any of its options returns a bounded report instead: totals for the whole list,
+            the part that matched, and one page of entries (50 by default), each with a stable
+            candidate ID. --summary leaves out paths, --eligible keeps only what trash can move
+            now, --cursor gets the next page, and --candidate fetches entries by ID.
+  scan      Measure the home folder again. --wait waits for the scan to finish. Each scan has a job
+            ID: --timeout 5m waits at most that long and exits 4 if it's still going, --job <id>
+            follows that scan without starting another, and --jsonl prints a JSON line as it goes.
+            --cancel stops it, keeping the last complete scan. With IDs or paths from the cleanup
+            list, it measures just those again, in seconds, instead of the whole home folder.
   trash     Move cleanup items (by ID) or entries (by path) to the Trash. Without --yes it
             only shows what it would move. Only what's on the cleanup list can be moved,
             and nothing is deleted: you can put it all back until you empty the Trash.
+            Anything a running program is using stays; --inactive-only moves just the
+            rest, like the npx packages no MCP server is running from. Nothing is quit.
+            A path inside a listed build folder picks just that part, like
+            ~/code/app/.next/server while the dev server keeps .next/dev.
   undo      Put back everything the last trash run moved, from here or the app.
+  purge     Delete one trash batch from the Trash for good, by the batch ID trash --yes
+            printed. Without --yes it only shows what it would delete. Nothing else in the
+            Trash is touched, and it refuses if any item in the batch changed. Can't be undone.
   reclaim   Run the cleanup of an item whose own tool reclaims it, like pnpm store prune. Without
             --yes it only shows the command, what it needs, and what it removes and keeps. With
             --yes it runs that command (never through a shell) and measures what came back. It
@@ -35,7 +54,8 @@ Commands:
   open      Show one of Disk Forecast's windows.
 
 Exit status:
-  0 when it worked, 1 for an error, 3 when status --need finds there isn't room.
+  0 when it worked, 1 for an error, 3 when status --need finds there isn't room, 4 when scan
+  --timeout, --job, or --jsonl finds the scan still going when the wait runs out, or Disk Forecast busy.
 
 Examples:
   diskforecast status --need 5GB
@@ -63,7 +83,7 @@ func send(_ request: CLIRequest) -> CLIResponse? {
     setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, [Int32(1)], socklen_t(MemoryLayout<Int32>.size))
     // Moving many things to the Trash can take a while, and comparing a copy of a big folder with its
     // original longer; a stuck app still can't hold this up forever.
-    let trashing = request.action == .trash && request.confirmed == true
+    let trashing = (request.action == .trash || request.action == .purge) && request.confirmed == true
     var timeout = timeval(tv_sec: trashing ? 1_800 : 60, tv_usec: 0)
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
@@ -268,25 +288,6 @@ func describe(_ items: [CLICleanupItem]) -> String {
     return lines.joined(separator: "\n")
 }
 
-func describe(_ report: CLITrashReport) -> String {
-    var lines: [String] = []
-    if report.confirmed {
-        lines.append(report.paths.isEmpty
-            ? "Nothing was moved to the Trash."
-            : "Moved \(Bytes.format(report.bytes)) to the Trash. Empty the Trash to reclaim the space, "
-                + "or put it all back with: diskforecast undo")
-    } else {
-        lines.append("Would move \(Bytes.format(report.bytes)) to the Trash:")
-    }
-    lines += report.paths.map { "  " + shortened($0) }
-    if !report.failed.isEmpty {
-        lines.append("Couldn't move \(report.failed.count):")
-        lines += report.failed.map { "  \(shortened($0.path)): \($0.reason)" }
-    }
-    if !report.confirmed { lines.append("Run it again with --yes to move them.") }
-    return lines.joined(separator: "\n")
-}
-
 func describe(_ undo: CLIUndoReport) -> String {
     var lines = [undo.paths.isEmpty
         ? "Nothing was put back."
@@ -309,12 +310,14 @@ func printJSON(_ response: CLIResponse) {
 @discardableResult
 func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let error = response.error {
-        if asJSON { printJSON(response) }
+        // A refused purge still lists why each item stopped it.
+        if asJSON { printJSON(response) } else { response.purge.map { print(describe($0)) } }
         FileHandle.standardError.write(Data("diskforecast: \(error)\n".utf8))
         return false
     }
     // Anything that couldn't be moved or put back counts as a failure, so scripts notice.
     let succeeded = (response.trash?.failed.isEmpty ?? true) && (response.undo?.failed.isEmpty ?? true)
+        && (response.purge?.failed.isEmpty ?? true)
     if asJSON {
         printJSON(response)
         return succeeded
@@ -328,26 +331,20 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     }
     if let changes = response.changes { sections.append(describe(changes)) }
     if let cleanup = response.cleanup { sections.append(describe(cleanup)) }
+    sections += [response.cleanupReport.map(describe)].compactMap { $0 }
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
+    sections += [response.purge.map(describe)].compactMap { $0 }
     sections += maintenanceSections(response)
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
     return succeeded
 }
 
-/// Polls until the scan finishes, showing progress on stderr.
-func waitForScan(json asJSON: Bool) -> CLIResponse {
+/// Polls until the scan finishes, showing progress on stderr. A scan skips folders that stall, so
+/// one still running after half an hour is stuck.
+func waitForScan(_ response: CLIResponse, json asJSON: Bool) -> CLIResponse {
     if !asJSON { note("Measuring your home folder. This usually takes under a minute.") }
-    // A scan skips folders that stall, so one still running after half an hour is stuck.
-    let deadline = Date().addingTimeInterval(30 * 60)
-    while true {
-        Thread.sleep(forTimeInterval: 1)
-        if Date() > deadline { fail("The scan is still running after 30 minutes. Check Disk Forecast's menu.") }
-        guard let response = send(CLIRequest(action: .status)) else {
-            fail("Disk Forecast stopped answering during the scan.")
-        }
-        if response.error != nil || response.status?.scanning != true { return response }
-    }
+    return follow(response, following: nil, timeout: nil, json: asJSON, jsonl: false)
 }
 
 let command: CLICommand
@@ -373,12 +370,15 @@ case .send(let request, let json, let wait, let needBytes):
     }
     if request.action == .scan, response.error == nil {
         if wait {
-            if response.status?.scanning == true { response = waitForScan(json: json) }
+            if response.scanIsRunning { response = waitForScan(response, json: json) }
         } else if !json {
-            note("Measuring your home folder. Run diskforecast status to see when it's done.")
+            note("Measuring your home folder. Run diskforecast status to see when it's done"
+                + (response.scan.map { ", or wait for it with: diskforecast scan --wait --job \($0.id)" } ?? "."))
             response.status = nil
         }
     }
     if !report(response, json: json) { exit(1) }
     if response.headroom?.hasRoom == false { exit(notEnoughRoomExitCode) }
+case .watchScan(let job, let timeout, let json, let jsonl):
+    watchScan(job: job, timeout: timeout, json: json, jsonl: jsonl)
 }
