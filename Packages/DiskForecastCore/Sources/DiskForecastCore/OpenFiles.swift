@@ -36,7 +36,10 @@ public struct OpenFiles: Sendable {
         let own = getpid()
         let programs = pids.prefix(Int(max(found, 0))).compactMap { pid -> Program? in
             guard pid > 0, pid != own, let executable = executablePath(pid) else { return nil }
-            var program = Program(name: name(pid, executable: executable), paths: [executable] + openPaths(pid))
+            var program = Program(
+                name: name(pid, executable: executable),
+                paths: [executable] + openPaths(pid) + argumentPaths(pid)
+            )
             program.pid = pid
             if let end = executable.range(of: ".app/") {
                 program.bundle = String(executable[..<end.lowerBound]) + ".app"
@@ -121,6 +124,39 @@ public struct OpenFiles: Sendable {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? info : nil
+    }
+
+    /// The absolute paths a process was started with. A script runs from a file its interpreter
+    /// read and closed, like an MCP server that npx started as `node ~/.npm/_npx/…/index.js`, so
+    /// only its arguments say where it runs from.
+    static func argumentPaths(_ pid: pid_t) -> [String] {
+        var mib = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
+        // Resolved like the paths they're compared with, since npx starts a server through a link in `.bin`.
+        return arguments(inProcArgs: Array(buffer.prefix(size))).dropFirst()
+            .filter { $0.hasPrefix("/") }
+            .map(Trasher.resolved)
+    }
+
+    /// The arguments in a KERN_PROCARGS2 buffer: the argument count, the executable path, padding,
+    /// then the arguments, each ending in a zero byte. The environment that follows is skipped.
+    static func arguments(inProcArgs buffer: [UInt8]) -> [String] {
+        let countSize = MemoryLayout<Int32>.size
+        guard buffer.count > countSize else { return [] }
+        let count = buffer.prefix(countSize).withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
+        var index = countSize
+        while index < buffer.count, buffer[index] != 0 { index += 1 }
+        while index < buffer.count, buffer[index] == 0 { index += 1 }
+        var arguments: [String] = []
+        while arguments.count < count, index < buffer.count {
+            let end = buffer[index...].firstIndex(of: 0) ?? buffer.count
+            arguments.append(String(bytes: buffer[index..<end], encoding: .utf8) ?? "")
+            index = end + 1
+        }
+        return arguments
     }
 
     private static func openPaths(_ pid: pid_t) -> [String] {
