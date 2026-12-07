@@ -12,6 +12,7 @@ Usage:
   diskforecast scan [--wait] [--json]
   diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
   diskforecast undo [--json]
+  diskforecast purge <batch> [--yes] [--json]
   diskforecast open forecast|cleanup|system-data|settings
 
 Commands:
@@ -29,6 +30,9 @@ Commands:
             A path inside a listed build folder picks just that part, like
             ~/code/app/.next/server while the dev server keeps .next/dev.
   undo      Put back everything the last trash run moved, from here or the app.
+  purge     Delete one trash batch from the Trash for good, by the batch ID trash --yes
+            printed. Without --yes it only shows what it would delete. Nothing else in the
+            Trash is touched, and it refuses if any item in the batch changed. Can't be undone.
   open      Show one of Disk Forecast's windows.
 
 Exit status:
@@ -60,7 +64,7 @@ func send(_ request: CLIRequest) -> CLIResponse? {
     setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, [Int32(1)], socklen_t(MemoryLayout<Int32>.size))
     // Moving many things to the Trash can take a while, and comparing a copy of a big folder with its
     // original longer; a stuck app still can't hold this up forever.
-    let trashing = request.action == .trash && request.confirmed == true
+    let trashing = (request.action == .trash || request.action == .purge) && request.confirmed == true
     var timeout = timeval(tv_sec: trashing ? 1_800 : 60, tv_usec: 0)
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
@@ -262,40 +266,6 @@ func describe(_ items: [CLICleanupItem]) -> String {
     return lines.joined(separator: "\n")
 }
 
-func describe(_ report: CLITrashReport) -> String {
-    var lines: [String] = []
-    if report.confirmed {
-        lines.append(report.paths.isEmpty
-            ? "Nothing was moved to the Trash."
-            : "Moved \(Bytes.format(report.bytes)) to the Trash. Empty the Trash to reclaim the space, "
-                + "or put it all back with: diskforecast undo")
-    } else {
-        lines.append("Would move \(Bytes.format(report.bytes)) to the Trash:")
-    }
-    lines += report.paths.map { "  " + shortened($0) }
-    for picked in report.selections ?? [] {
-        lines.append("Picked \(Bytes.format(picked.bytes)) of the \(Bytes.format(picked.withinBytes)) in "
-            + shortened(picked.within))
-    }
-    if let blocked = report.blocked, !blocked.isEmpty {
-        let total = Bytes.format(report.blockedBytes ?? 0)
-        lines.append("In use, so \(report.inactiveOnly == true ? "left" : "it can't move") (\(total)):")
-        lines += blocked.map { item in
-            let users = item.usedBy.map { "\($0.name) (\($0.pid))" }.joined(separator: ", ")
-            return "  \(shortened(item.path)) · \(Bytes.format(item.bytes)) · used by \(users)"
-        }
-        if report.inactiveOnly != true, let eligible = report.eligibleBytes {
-            lines.append("\(Bytes.format(eligible)) can go without quitting anything: add --inactive-only.")
-        }
-    }
-    if !report.failed.isEmpty {
-        lines.append("Couldn't move \(report.failed.count):")
-        lines += report.failed.map { "  \(shortened($0.path)): \($0.reason)" }
-    }
-    if !report.confirmed { lines.append("Run it again with --yes to move them.") }
-    return lines.joined(separator: "\n")
-}
-
 func describe(_ undo: CLIUndoReport) -> String {
     var lines = [undo.paths.isEmpty
         ? "Nothing was put back."
@@ -318,12 +288,14 @@ func printJSON(_ response: CLIResponse) {
 @discardableResult
 func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let error = response.error {
-        if asJSON { printJSON(response) }
+        // A refused purge still lists why each item stopped it.
+        if asJSON { printJSON(response) } else { response.purge.map { print(describe($0)) } }
         FileHandle.standardError.write(Data("diskforecast: \(error)\n".utf8))
         return false
     }
     // Anything that couldn't be moved or put back counts as a failure, so scripts notice.
     let succeeded = (response.trash?.failed.isEmpty ?? true) && (response.undo?.failed.isEmpty ?? true)
+        && (response.purge?.failed.isEmpty ?? true)
     if asJSON {
         printJSON(response)
         return succeeded
@@ -339,6 +311,7 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let cleanup = response.cleanup { sections.append(describe(cleanup)) }
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
+    sections += [response.purge.map(describe)].compactMap { $0 }
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
     return succeeded
 }

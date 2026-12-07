@@ -50,6 +50,22 @@ public enum CLIArguments {
             try options.parse()
             return .send(CLIRequest(action: .open, window: try window(options.positionals)), json: options.json)
         default:
+            return try parseMore(name, options: &options)
+        }
+    }
+
+    /// Commands added after the first few, kept apart so `parse` stays short.
+    private static func parseMore(_ name: String, options: inout Options) throws(CLIUsageError) -> CLICommand {
+        switch name {
+        case "purge":
+            try options.parse(allowing: ["--yes"])
+            guard options.positionals.count == 1, TrashBatch.isValidID(options.positionals[0]) else {
+                throw CLIUsageError("Name one trash batch, like: diskforecast purge 20261207-143012-3fa9c1. "
+                    + "diskforecast trash --yes prints the batch it made.")
+            }
+            let request = CLIRequest(action: .purge, confirmed: options.yes, batch: options.positionals[0])
+            return .send(request, json: options.json)
+        default:
             throw CLIUsageError("Unknown command: \(name)")
         }
     }

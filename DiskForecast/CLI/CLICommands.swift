@@ -8,14 +8,18 @@ final class CLICommands {
     private let scan: ScanModel
     private let snapshots: FolderSnapshotStore
     private let open: (CLIRequest.Window) -> Void
+    /// What each trash run from the command moved, so a later `diskforecast purge` can name it.
+    private let batches: TrashBatchStore
 
     init(
         disk: DiskStatus, scan: ScanModel, snapshots: FolderSnapshotStore,
+        batches: TrashBatchStore = TrashBatchStore(folder: AppDelegate.supportFolder.appending(path: "Trash Batches")),
         open: @escaping (CLIRequest.Window) -> Void
     ) {
         self.disk = disk
         self.scan = scan
         self.snapshots = snapshots
+        self.batches = batches
         self.open = open
     }
 
@@ -40,8 +44,10 @@ final class CLICommands {
         case .undo:
             return undo()
         case .open:
-            if let window = request.window { open(window) }
+            request.window.map(open)
             return CLIResponse()
+        case .purge:
+            return await purge(request.batch ?? "", confirmed: request.confirmed ?? false)
         }
     }
 
@@ -161,6 +167,8 @@ final class CLICommands {
         // path once more as it moves it.
         let use = activeUse(entries)
         let moving = inactiveOnly ? use.inactiveEntries(of: entries) : entries
+        disk.refresh()
+        let before = disk.freeBytes
         // Comparing a copy of a folder with its original can take minutes, so it runs off the main thread.
         let report = await Task.detached(priority: .userInitiated) {
             // A picked part that was swapped or replaced by a link since it was checked stays.
@@ -172,13 +180,41 @@ final class CLICommands {
         TrashHistory.record(report, trasher: trasher)
         scan.remove(Set(report.moved))
         disk.refresh()
+        var response = trashed(report, freeBefore: before, use: use, inactiveOnly: inactiveOnly)
+        response.trash?.selections = picked
+        return response
+    }
+
+    /// What a trash run moved, recorded as a batch so `diskforecast purge` can name it later.
+    private func trashed(
+        _ report: Trasher.Report, freeBefore before: Int64, use: ActiveUse, inactiveOnly: Bool
+    ) -> CLIResponse {
+        var notes: [String] = []
+        let batch = TrashBatch(report: report, trashFolder: TrashBin(home: scan.home).folder)
+        if let batch {
+            do {
+                try batches.save(batch)
+            } catch {
+                notes.append("Couldn't record this batch, so it can't be purged by name: \(error.localizedDescription)")
+            }
+        }
+        if report.diskFull {
+            notes.append("The disk is too full to move anything more to the Trash. Purge a batch already in the "
+                + "Trash with diskforecast purge, or ask the user: deleting outright instead is their decision, "
+                + "made in \(Brand.name)'s Cleanup window.")
+        }
         var trashed = CLITrashReport(
             confirmed: true, paths: report.moved, bytes: report.movedBytes,
             failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }, use: use,
             inactiveOnly: inactiveOnly ? true : nil
         )
-        trashed.selections = picked
-        return CLIResponse(trash: trashed)
+        trashed.batch = batch?.id
+        trashed.items = report.moved.compactMap { path in
+            report.inTrash[path].map { CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0) }
+        }
+        trashed.measuredFreedBytes = FreedSpace(estimate: nil, before: before, after: disk.freeBytes).gained
+        trashed.diskFull = report.diskFull ? true : nil
+        return CLIResponse(notes: notes, trash: trashed)
     }
 
     /// The cleanup entries `targets` name, and the parts of listed build folders, like .next/server,
@@ -223,5 +259,49 @@ final class CLICommands {
         CLIResponse(error: scan.isScanning
             ? "The first scan is still running. Try again when it's done, or run: diskforecast scan --wait"
             : "Nothing's been measured yet. Run: diskforecast scan --wait")
+    }
+}
+
+// Purging, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
+    /// Deletes one trash batch from the Trash for good, or says what it would delete. Only the
+    /// batch's own items go, and only when every one is still exactly what was moved.
+    private func purge(_ id: String, confirmed: Bool) async -> CLIResponse {
+        guard let batch = batches.load(id) else {
+            return CLIResponse(error: "There's no trash batch \(id). Batches are kept for \(TrashBatchStore.keptDays) "
+                + "days, and one that was purged is gone.")
+        }
+        let trashFolder = TrashBin(home: scan.home).folder
+        let check = TrashPurge(batch: batch, trashFolder: trashFolder)
+        let preview = CLIPurgeReport(preview: check)
+        guard check.isUnchanged else {
+            return CLIResponse(error: "Batch \(id) has changed since it was moved to the Trash, so nothing was "
+                + "deleted. See each item's status, then empty the Trash from \(Brand.name) if you still want it gone.",
+                purge: preview)
+        }
+        guard confirmed else { return CLIResponse(purge: preview) }
+        guard scan.activity == nil, !scan.isScanning else {
+            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+        }
+        scan.activity = "Deleting \(Bytes.format(check.estimatedBytes)) from the Trash…"
+        defer { scan.activity = nil }
+        disk.refresh()
+        let before = disk.freeBytes
+        let report = await Task.detached(priority: .userInitiated) { check.run(trashFolder: trashFolder) }.value
+        let deleted = Set(report.moved)
+        var remaining = batch
+        remaining.items.removeAll { deleted.contains($0.trashPath) }
+        if remaining.items.isEmpty { batches.remove(id) } else { try? batches.save(remaining) }
+        disk.refresh()
+        scan.measureTrash()
+        let freed = FreedSpace(estimate: report.movedBytes, before: before, after: disk.freeBytes)
+        var result = preview
+        result.confirmed = true
+        result.deletedBytes = report.movedBytes
+        result.measuredFreedBytes = freed.gained
+        result.freeBytesBefore = before
+        result.freeBytesAfter = disk.freeBytes
+        result.failed = report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }
+        return CLIResponse(notes: freed.fellShort ? [freed.summary] : [], purge: result)
     }
 }

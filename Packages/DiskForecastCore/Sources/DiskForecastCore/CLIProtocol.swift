@@ -4,7 +4,7 @@ import Foundation
 /// only the signed-in user can open, one request per connection.
 public struct CLIRequest: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case status, changes, cleanup, scan, trash, undo, open
+        case status, changes, cleanup, scan, trash, undo, open, purge
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -23,10 +23,13 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     /// `trash`: move only what no running program is using, and leave the rest without counting it
     /// as a failure. Nil from commands older than this field.
     public var inactiveOnly: Bool?
+    /// `purge`: the trash batch to delete from the Trash for good. `confirmed` deletes it; without
+    /// it, purge only says what it would delete.
+    public var batch: String?
 
     public init(
         action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
-        inactiveOnly: Bool? = nil
+        inactiveOnly: Bool? = nil, batch: String? = nil
     ) {
         self.action = action
         self.days = days
@@ -34,6 +37,7 @@ public struct CLIRequest: Codable, Equatable, Sendable {
         self.confirmed = confirmed
         self.window = window
         self.inactiveOnly = inactiveOnly
+        self.batch = batch
     }
 }
 
@@ -49,11 +53,13 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var undo: CLIUndoReport?
     /// `status --need`: filled in by the command itself, from `status`.
     public var headroom: CLIHeadroom?
+    /// `purge`: what was, or would be, deleted from the Trash. Nil from apps older than this field.
+    public var purge: CLIPurgeReport?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
         cleanup: [CLICleanupItem]? = nil, trash: CLITrashReport? = nil, undo: CLIUndoReport? = nil,
-        headroom: CLIHeadroom? = nil
+        headroom: CLIHeadroom? = nil, purge: CLIPurgeReport? = nil
     ) {
         self.error = error
         self.notes = notes
@@ -63,6 +69,7 @@ public struct CLIResponse: Codable, Equatable, Sendable {
         self.trash = trash
         self.undo = undo
         self.headroom = headroom
+        self.purge = purge
     }
 }
 
@@ -322,34 +329,6 @@ public struct CLICleanupEntry: Codable, Equatable, Sendable {
     public var blocked: [CLIBlockedPath]?
     /// What can go without quitting anything. Only present when something in it is in use.
     public var eligibleBytes: Int64?
-}
-
-public struct CLITrashReport: Codable, Equatable, Sendable {
-    /// False for a preview: nothing was moved.
-    public var confirmed: Bool
-    /// What was moved, or what would be.
-    public var paths: [String]
-    public var bytes: Int64
-    public var failed: [CLITrashFailure]
-    /// What can go without quitting anything, as checked when this ran. Nil from apps older than
-    /// this field.
-    public var eligible: [CLIEligiblePath]?
-    public var eligibleBytes: Int64?
-    /// What running programs are using, which stays where it is. Nil from apps older than this field.
-    public var blocked: [CLIBlockedPath]?
-    public var blockedBytes: Int64?
-    /// Whether only what nothing is using was asked for. Then `paths` and `bytes` leave out what's
-    /// blocked, and blocked paths aren't failures.
-    public var inactiveOnly: Bool?
-    /// Parts picked inside listed build folders, each beside its folder's full size. Nil when none were.
-    public var selections: [CLISelection]?
-
-    public init(confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
-        self.confirmed = confirmed
-        self.paths = paths
-        self.bytes = bytes
-        self.failed = failed
-    }
 }
 
 /// What the last trash run put back where it was.
