@@ -11,6 +11,8 @@ public struct CLIRequest: Codable, Equatable, Sendable {
         case cancelScan = "cancel-scan"
         /// Measure the named cleanup items or entries again, without a whole scan.
         case refresh
+        /// Used space reconciled from the APFS container down, with what wasn't measured.
+        case usage
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -34,10 +36,12 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var batch: String?
     /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
     public var cleanupQuery: CLICleanupQuery?
+    /// `usage`: also measure the big places outside the home folder. Nil from commands older than this field.
+    public var outside: Bool?
 
     public init(
         action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
-        inactiveOnly: Bool? = nil, batch: String? = nil, cleanupQuery: CLICleanupQuery? = nil
+        inactiveOnly: Bool? = nil, batch: String? = nil, cleanupQuery: CLICleanupQuery? = nil, outside: Bool? = nil
     ) {
         self.action = action
         self.days = days
@@ -47,6 +51,7 @@ public struct CLIRequest: Codable, Equatable, Sendable {
         self.inactiveOnly = inactiveOnly
         self.batch = batch
         self.cleanupQuery = cleanupQuery
+        self.outside = outside
     }
 }
 
@@ -81,6 +86,8 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var purge: CLIPurgeReport?
     /// `cleanup` with a query: the part of the list asked for. Nil from apps older than this field.
     public var cleanupReport: CLICleanupReport?
+    /// `usage`: used space reconciled from the APFS container down. Nil from apps older than this field.
+    public var usage: CLIDiskUsage?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
