@@ -144,6 +144,7 @@ diskforecast status                 # free space, the forecast, and what's safe 
 diskforecast status --need 5GB      # is there room for 5 GB, with 20 GB still free after it?
 diskforecast changes --days 30      # which folders grew, down to the subfolder that did it
 diskforecast cleanup                # what you can reclaim, with an ID and an explanation for each
+diskforecast cleanup --summary --path ~/code/app   # just the totals for one project, no paths
 diskforecast trash xcode-derived-data package-caches        # shows what would move
 diskforecast trash xcode-derived-data package-caches --yes  # moves it to the Trash
 diskforecast undo                   # puts back everything the last trash run moved
@@ -152,6 +153,11 @@ diskforecast undo                   # puts back everything the last trash run mo
 - **`status`** shows free space (and how much of it is purgeable, which is why it can read higher than `df`), the forecast, a low-space warning, and how much is Safe to clear. With `--need 5GB` (or `500MB`, `1.5TB`) it checks whether that much fits and still leaves 20 GB free, says how much to clear if it doesn't, and exits with status 3 when there isn't room, so an agent can check before a large download, install, or build.
 - **`changes`** compares the folder sizes saved after each scan, over the last 7 days or `--days N`. It also shows how much changed outside your home folder (System Data, other accounts, and apps).
 - **`cleanup`** lists the same items as the Cleanup window, grouped into **Safe to clear** and **Worth a look**, each with an ID, its size, and why it's listed.
+  - For agents, any of these options returns a bounded `cleanupReport` instead of the whole list: `--summary` (totals per group and item, no paths), `--group safeToClear|worthALook`, `--id <item>`, `--path <folder>` (only entries at or under it), `--min-size 1GB`, `--eligible` (only what `trash` could move now: not reclaimed with a tool, and not open in a running app), `--limit N` (50 by default), and `--cursor <nextCursor>`. `--group`, `--id`, and `--candidate` take a comma-separated list or can be repeated.
+  - The report always has `total` (the whole list) and `matched` (what the filters kept) as counts and bytes, so nothing is left out silently: `omitted` counts the matched entries not on this page, and `nextCursor` gets the next page. Pages run largest first, then by path, and a cursor only works on the `snapshot` it came from. After a scan or a trash run, the cursor is refused rather than skipping or repeating entries.
+  - Each entry is a candidate with an `id` like `stale-builds:3f9a0c1d2e4b`, the same in every scan that lists that path under that item. `--candidate <id>` fetches just those, and `missing` names any that aren't on the list anymore.
+  - `scannedAt`, `ageSeconds`, `scanning`, and `stale` say how fresh the list is. When it's more than 12 hours old or a scan is running, `nextAction` says what to run first (`diskforecast scan --wait`).
+  - Without any of these options, `cleanup --json` returns the full list exactly as before.
 - **`trash`** takes item IDs or paths from the cleanup list. Without `--yes` it only shows what it would move. It refuses anything that isn't on the list, and like the app it only ever moves things to the Trash. Empty the Trash to get the space back.
 - **`undo`** puts back everything the last trash run moved, whether it ran from Terminal or the Cleanup window. If an app has already made a new folder in the same place, that item stays in the Trash.
 - **`scan`** measures again (`--wait` waits until it's done), and **`open forecast`**, **`open cleanup`**, **`open system-data`**, or **`open settings`** shows a window.
