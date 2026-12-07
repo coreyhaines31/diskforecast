@@ -10,7 +10,7 @@ Usage:
   diskforecast changes [--days 7] [--json]
   diskforecast cleanup [--json]
   diskforecast scan [--wait] [--json]
-  diskforecast trash <id or path>... [--yes] [--json]
+  diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
   diskforecast undo [--json]
   diskforecast purge <batch> [--yes] [--json]
   diskforecast open forecast|cleanup|system-data|settings
@@ -25,6 +25,10 @@ Commands:
   trash     Move cleanup items (by ID) or entries (by path) to the Trash. Without --yes it
             only shows what it would move. Only what's on the cleanup list can be moved,
             and nothing is deleted: you can put it all back until you empty the Trash.
+            Anything a running program is using stays; --inactive-only moves just the
+            rest, like the npx packages no MCP server is running from. Nothing is quit.
+            A path inside a listed build folder picks just that part, like
+            ~/code/app/.next/server while the dev server keeps .next/dev.
   undo      Put back everything the last trash run moved, from here or the app.
   purge     Delete one trash batch from the Trash for good, by the batch ID trash --yes
             printed. Without --yes it only shows what it would delete. Nothing else in the
@@ -273,6 +277,21 @@ func describe(_ report: CLITrashReport) -> String {
         lines.append("Would move \(Bytes.format(report.bytes)) to the Trash:")
     }
     lines += report.paths.map { "  " + shortened($0) }
+    for picked in report.selections ?? [] {
+        lines.append("Picked \(Bytes.format(picked.bytes)) of the \(Bytes.format(picked.withinBytes)) in "
+            + shortened(picked.within))
+    }
+    if let blocked = report.blocked, !blocked.isEmpty {
+        let total = Bytes.format(report.blockedBytes ?? 0)
+        lines.append("In use, so \(report.inactiveOnly == true ? "left" : "it can't move") (\(total)):")
+        lines += blocked.map { item in
+            let users = item.usedBy.map { "\($0.name) (\($0.pid))" }.joined(separator: ", ")
+            return "  \(shortened(item.path)) · \(Bytes.format(item.bytes)) · used by \(users)"
+        }
+        if report.inactiveOnly != true, let eligible = report.eligibleBytes {
+            lines.append("\(Bytes.format(eligible)) can go without quitting anything: add --inactive-only.")
+        }
+    }
     if !report.failed.isEmpty {
         lines.append("Couldn't move \(report.failed.count):")
         lines += report.failed.map { "  \(shortened($0.path)): \($0.reason)" }

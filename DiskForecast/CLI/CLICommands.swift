@@ -33,11 +33,14 @@ final class CLICommands {
             guard scan.result != nil else { return notScannedYet() }
             var notes: [String] = []
             if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
-            return CLIResponse(notes: notes, cleanup: scan.items.map(CLICleanupItem.init))
+            return CLIResponse(notes: notes, cleanup: cleanupItems())
         case .scan:
             return startScan()
         case .trash:
-            return await trash(request.targets ?? [], confirmed: request.confirmed ?? false)
+            return await trash(
+                request.targets ?? [], confirmed: request.confirmed ?? false,
+                inactiveOnly: request.inactiveOnly ?? false
+            )
         case .undo:
             return undo()
         case .open:
@@ -115,19 +118,44 @@ final class CLICommands {
         return CLIResponse(changes: changes)
     }
 
-    private func trash(_ targets: [String], confirmed: Bool) async -> CLIResponse {
-        guard scan.result != nil else { return notScannedYet() }
+    /// The cleanup list, with what running programs are using in each entry that goes to the Trash.
+    private func cleanupItems() -> [CLICleanupItem] {
+        let trashable = scan.items.filter { if case .trash = $0.action { true } else { false } }
+        let use = activeUse(trashable.flatMap(\.entries))
+        return scan.items.map { item in
+            var listed = CLICleanupItem(item)
+            if case .trash = item.action {
+                for index in listed.entries.indices { listed.entries[index].note(use) }
+            }
+            return listed
+        }
+    }
+
+    /// What running programs are using among `entries`, checked now.
+    private func activeUse(_ entries: [CleanupEntry]) -> ActiveUse {
+        let result = scan.result
+        return ActiveUse.check(entries, openFiles: .current(), home: scan.home) { result?.allocatedSize(of: $0) }
+    }
+
+    private func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
+        guard let result = scan.result else { return notScannedYet() }
         let entries: [CleanupEntry]
+        let selections: [BuildSelection]
         do {
-            entries = try CLITrashTargets.entries(for: targets, in: scan.items, home: scan.home)
+            (entries, selections) = try trashEntries(targets, result: result)
         } catch {
             return CLIResponse(error: error.message)
         }
-        let total = entries.reduce(0) { $0 + $1.bytes }
+        let picked = selections.isEmpty ? nil : selections.map(CLISelection.init)
+        let preview = activeUse(entries)
         guard confirmed else {
-            return CLIResponse(trash: CLITrashReport(
-                confirmed: false, paths: entries.flatMap { [$0.path] + $0.companions }, bytes: total
-            ))
+            let shown = inactiveOnly ? preview.inactiveEntries(of: entries) : entries
+            var report = CLITrashReport(
+                confirmed: false, paths: shown.flatMap { [$0.path] + $0.companions },
+                bytes: shown.reduce(0) { $0 + $1.bytes }, use: preview, inactiveOnly: inactiveOnly ? true : nil
+            )
+            report.selections = picked
+            return CLIResponse(trash: report)
         }
         guard scan.activity == nil, !scan.isScanning else {
             return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
@@ -135,18 +163,32 @@ final class CLICommands {
         scan.activity = "Moving files to Trash…"
         defer { scan.activity = nil }
         let trasher = Trasher(home: scan.home)
+        // Asked again now, since a program may have started since the preview. Trasher checks each
+        // path once more as it moves it.
+        let use = activeUse(entries)
+        let moving = inactiveOnly ? use.inactiveEntries(of: entries) : entries
         disk.refresh()
         let before = disk.freeBytes
         // Comparing a copy of a folder with its original can take minutes, so it runs off the main thread.
-        let report = await Task.detached(priority: .userInitiated) { trasher.trash(entries) }.value
+        let report = await Task.detached(priority: .userInitiated) {
+            // A picked part that was swapped or replaced by a link since it was checked stays.
+            let changed = Set(selections.filter { !$0.isUnchanged() }.map(\.path))
+            var report = trasher.trash(moving.filter { !changed.contains($0.path) })
+            report.failed += changed.sorted().map { ($0, "It changed after it was checked. Left in place.") }
+            return report
+        }.value
         TrashHistory.record(report, trasher: trasher)
         scan.remove(Set(report.moved))
         disk.refresh()
-        return trashed(report, freeBefore: before)
+        var response = trashed(report, freeBefore: before, use: use, inactiveOnly: inactiveOnly)
+        response.trash?.selections = picked
+        return response
     }
 
     /// What a trash run moved, recorded as a batch so `diskforecast purge` can name it later.
-    private func trashed(_ report: Trasher.Report, freeBefore before: Int64) -> CLIResponse {
+    private func trashed(
+        _ report: Trasher.Report, freeBefore before: Int64, use: ActiveUse, inactiveOnly: Bool
+    ) -> CLIResponse {
         var notes: [String] = []
         let batch = TrashBatch(report: report, trashFolder: TrashBin(home: scan.home).folder)
         if let batch {
@@ -161,18 +203,35 @@ final class CLICommands {
                 + "Trash with diskforecast purge, or ask the user: deleting outright instead is their decision, "
                 + "made in \(Brand.name)'s Cleanup window.")
         }
-        return CLIResponse(notes: notes, trash: CLITrashReport(
+        var trashed = CLITrashReport(
             confirmed: true, paths: report.moved, bytes: report.movedBytes,
-            failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) },
-            batch: batch?.id,
-            items: report.moved.compactMap { path in
-                report.inTrash[path].map {
-                    CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0)
-                }
-            },
-            measuredFreedBytes: FreedSpace(estimate: nil, before: before, after: disk.freeBytes).gained,
-            diskFull: report.diskFull ? true : nil
-        ))
+            failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }, use: use,
+            inactiveOnly: inactiveOnly ? true : nil
+        )
+        trashed.batch = batch?.id
+        trashed.items = report.moved.compactMap { path in
+            report.inTrash[path].map { CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0) }
+        }
+        trashed.measuredFreedBytes = FreedSpace(estimate: nil, before: before, after: disk.freeBytes).gained
+        trashed.diskFull = report.diskFull ? true : nil
+        return CLIResponse(notes: notes, trash: trashed)
+    }
+
+    /// The cleanup entries `targets` name, and the parts of listed build folders, like .next/server,
+    /// each checked on its own every time.
+    private func trashEntries(
+        _ targets: [String], result: ScanResult
+    ) throws(CLIUsageError) -> ([CleanupEntry], [BuildSelection]) {
+        var selections: [BuildSelection] = []
+        var listed: [String] = []
+        for target in targets {
+            let selection = try BuildSelection.select(
+                target, in: scan.items, home: scan.home, size: { result.allocatedSize(of: $0) }
+            )
+            if let selection { selections.append(selection) } else { listed.append(target) }
+        }
+        let fromList = listed.isEmpty ? [] : try CLITrashTargets.entries(for: listed, in: scan.items, home: scan.home)
+        return (fromList + selections.map(\.entry), selections)
     }
 
     /// Deletes one trash batch from the Trash for good, or says what it would delete. Only the
