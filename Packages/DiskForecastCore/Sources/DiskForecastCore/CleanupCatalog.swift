@@ -77,6 +77,8 @@ public struct CleanupCatalog: Sendable {
     /// When each project was last worked in, by path; a project that's missing isn't known.
     /// Swappable for tests.
     let projectActivity: @Sendable ([String]) -> [String: Date]
+    /// The backing files of the disk images attached right now. Swappable for tests.
+    let mountedImages: @Sendable () -> Set<String>
     /// When the projects of the scan being listed were last worked in. Worked out once per list.
     var lastWorkedIn: [String: Date] = [:]
     /// The build folders of the scan being listed that are held, by path. Worked out once per
@@ -109,7 +111,8 @@ public struct CleanupCatalog: Sendable {
         projectActivity: @escaping @Sendable ([String]) -> [String: Date] = { projects in
             let conversations = ProjectActivity.conversations(in: NSHomeDirectory() + "/.claude/projects")
             return ProjectActivity.last(for: projects, conversations: conversations)
-        }
+        },
+        mountedImages: @escaping @Sendable () -> Set<String> = ManagedImage.mounted
     ) {
         self.home = home.hasSuffix("/") ? String(home.dropLast()) : home
         self.staleAfterDays = staleAfterDays
@@ -120,6 +123,7 @@ public struct CleanupCatalog: Sendable {
         self.pullRequest = pullRequest
         self.buildFolderHold = buildFolderHold
         self.projectActivity = projectActivity
+        self.mountedImages = mountedImages
     }
 
     var staleCutoff: Date { now.addingTimeInterval(-Double(staleAfterDays) * 86_400) }
@@ -138,9 +142,21 @@ public struct CleanupCatalog: Sendable {
         // What's already in the Trash is Empty Trash's to offer, not something to move there again.
         var claimed: [String] = [path(".Trash")]
         var items: [CleanupItem] = []
+        // An app's own disk image, like a virtual machine's, is never offered as an installer or a
+        // download. Only looked up once a disk image comes up.
+        var mounted: Set<String>?
+        let isManaged = { (path: String) -> Bool in
+            guard DiskScanner.diskImageExtensions.contains((path as NSString).pathExtension.lowercased()) else {
+                return false
+            }
+            let attached = mounted ?? mountedImages()
+            mounted = attached
+            return ManagedImage.check(path, mounted: attached) != nil
+        }
         for rule in rules {
             let entries = rule.candidates(self, scan).compactMap { candidate -> CleanupEntry? in
                 guard !claimed.contains(where: { candidate.path == $0 || candidate.path.hasPrefix($0 + "/") }),
+                      !isManaged(candidate.path),
                       var bytes = candidate.bytes ?? size(of: candidate.path, in: scan)
                 else { return nil }
                 for inner in claimed where inner.hasPrefix(candidate.path + "/") {
