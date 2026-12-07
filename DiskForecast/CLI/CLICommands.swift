@@ -4,14 +4,14 @@ import Foundation
 /// Carries out what the `diskforecast` command asks for, from the same data the menu shows.
 @MainActor
 final class CLICommands {
-    private let disk: DiskStatus
-    private let scan: ScanModel
+    let disk: DiskStatus
+    let scan: ScanModel
     private let snapshots: FolderSnapshotStore
     private let open: (CLIRequest.Window) -> Void
     /// What each trash run from the command moved, so a later `diskforecast purge` can name it.
-    private let batches: TrashBatchStore
+    let batches: TrashBatchStore
     /// The refusal while a scan or cleanup is running, which a script can retry later.
-    private static let busy = CLIResponse(
+    static let busy = CLIResponse(
         error: "A scan or cleanup is already running. Let it finish, then try again.", busy: true
     )
 
@@ -55,10 +55,10 @@ final class CLICommands {
         case .open:
             request.window.map(open)
             return CLIResponse()
-        case .cancelScan:
-            return cancelScan()
-        case .refresh:
-            return await refresh(request.targets ?? [])
+        case .capabilities, .reclaim:
+            return await maintenance(request)
+        case .cancelScan, .refresh:
+            return await rescan(request)
         case .purge:
             return await purge(request.batch ?? "", confirmed: request.confirmed ?? false)
         }
@@ -268,50 +268,6 @@ final class CLICommands {
     }
 }
 
-// Purging, kept out of the class body so it stays short; same file, so it shares the private state.
-extension CLICommands {
-    /// Deletes one trash batch from the Trash for good, or says what it would delete. Only the
-    /// batch's own items go, and only when every one is still exactly what was moved.
-    private func purge(_ id: String, confirmed: Bool) async -> CLIResponse {
-        guard let batch = batches.load(id) else {
-            return CLIResponse(error: "There's no trash batch \(id). Batches are kept for \(TrashBatchStore.keptDays) "
-                + "days, and one that was purged is gone.")
-        }
-        let trashFolder = TrashBin(home: scan.home).folder
-        let check = TrashPurge(batch: batch, trashFolder: trashFolder)
-        let preview = CLIPurgeReport(preview: check)
-        guard check.isUnchanged else {
-            return CLIResponse(error: "Batch \(id) has changed since it was moved to the Trash, so nothing was "
-                + "deleted. See each item's status, then empty the Trash from \(Brand.name) if you still want it gone.",
-                purge: preview)
-        }
-        guard confirmed else { return CLIResponse(purge: preview) }
-        guard scan.activity == nil, !scan.isScanning else {
-            return Self.busy
-        }
-        scan.activity = "Deleting \(Bytes.format(check.estimatedBytes)) from the Trash…"
-        defer { scan.activity = nil }
-        disk.refresh()
-        let before = disk.freeBytes
-        let report = await Task.detached(priority: .userInitiated) { check.run(trashFolder: trashFolder) }.value
-        let deleted = Set(report.moved)
-        var remaining = batch
-        remaining.items.removeAll { deleted.contains($0.trashPath) }
-        if remaining.items.isEmpty { batches.remove(id) } else { try? batches.save(remaining) }
-        disk.refresh()
-        scan.measureTrash()
-        let freed = FreedSpace(estimate: report.movedBytes, before: before, after: disk.freeBytes)
-        var result = preview
-        result.confirmed = true
-        result.deletedBytes = report.movedBytes
-        result.measuredFreedBytes = freed.gained
-        result.freeBytesBefore = before
-        result.freeBytesAfter = disk.freeBytes
-        result.failed = report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }
-        return CLIResponse(notes: freed.fellShort ? [freed.summary] : [], purge: result)
-    }
-}
-
 // Answering cleanup, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
     /// The whole cleanup list, or with a query, just the part asked for.
@@ -320,7 +276,7 @@ extension CLICommands {
         var notes: [String] = []
         if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
         if let note = staleNote() { notes.append(note) }
-        guard let query else { return CLIResponse(notes: notes, cleanup: cleanupItems()) }
+        guard let query else { return CLIResponse(notes: notes, cleanup: ToolReclaim.checked(cleanupItems())) }
         // Only looked up when it's needed: every candidate on a page, or all of them for --eligible.
         // Checked the way trash previews are, companions and all, so --eligible means what trash
         // could move now.
@@ -352,6 +308,12 @@ extension CLICommands {
             ? "Stopped the scan. Nothing it measured was saved; the last complete scan still stands."
             : "No scan is running."
         return CLIResponse(notes: [note], status: status(), scan: reportedJob())
+    }
+
+    /// `scan --cancel`, or `scan <id or path>…`.
+    private func rescan(_ request: CLIRequest) async -> CLIResponse {
+        if request.action == .cancelScan { return cancelScan() }
+        return await refresh(request.targets ?? [])
     }
 
     /// Starts a scan, or joins the one already running when it was asked for too. Joining an
@@ -396,5 +358,22 @@ extension CLICommands {
         guard freshness.isStale, !scan.isScanning, let measuredAt = scan.finishedAt else { return nil }
         return "This list is from a scan \(measuredAt.formatted(.relative(presentation: .named))). Measure again "
             + "with: diskforecast scan --wait, or just what you'll clear with: diskforecast scan <id>"
+    }
+}
+
+// Capabilities and reclaim, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
+    /// `capabilities` and `reclaim`.
+    private func maintenance(_ request: CLIRequest) async -> CLIResponse {
+        guard request.action == .reclaim else {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            var response = CLIResponse()
+            response.capabilities = .app(version: version)
+            return response
+        }
+        guard scan.result != nil else { return notScannedYet() }
+        return await ToolReclaim.reclaim(
+            request.targets?.first ?? "", confirmed: request.confirmed ?? false, scan: scan, disk: disk
+        )
     }
 }
