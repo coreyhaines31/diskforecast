@@ -48,6 +48,26 @@ public enum CLIArguments {
             try options.parse()
             return .send(CLIRequest(action: .open, window: try window(options.positionals)), json: options.json)
         default:
+            return try maintenance(name, options)
+        }
+    }
+
+    /// `capabilities` and `reclaim`, or an unknown command.
+    private static func maintenance(_ name: String, _ options: Options) throws(CLIUsageError) -> CLICommand {
+        var options = options
+        switch name {
+        case "capabilities":
+            try options.parse()
+            try options.noPositionals()
+            return .send(CLIRequest(action: .capabilities), json: options.json)
+        case "reclaim":
+            try options.parse(allowing: ["--yes"])
+            guard options.positionals.count == 1 else {
+                throw CLIUsageError("Name one cleanup item to reclaim, like: diskforecast reclaim pnpm-store")
+            }
+            return .send(CLIRequest(action: .reclaim, targets: options.positionals, confirmed: options.yes),
+                         json: options.json)
+        default:
             throw CLIUsageError("Unknown command: \(name)")
         }
     }
@@ -148,7 +168,8 @@ public enum CLITrashTargets {
                 switch item.action {
                 case .trash: break
                 case .useTool(let tool):
-                    throw CLIUsageError("\(item.title) is reclaimed with \(tool)'s own command, not the Trash.")
+                    throw CLIUsageError("\(item.title) is reclaimed with \(tool)'s own command, not the Trash. "
+                        + "See it with: diskforecast reclaim \(item.id)")
                 case .useApp(let app, _):
                     throw CLIUsageError("\(item.title) is reclaimed in \(app) itself, not the Trash.")
                 }
