@@ -4,6 +4,8 @@ import Foundation
 /// only the signed-in user can open, one request per connection.
 public struct CLIRequest: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
+        /// Versions and supported operations. `reclaim`: run a tool's own cleanup for one item.
+        case capabilities, reclaim
         case status, changes, cleanup, scan, trash, undo, open, purge
         /// Stop the running scan. Older apps refuse it instead of starting a scan.
         case cancelScan = "cancel-scan"
@@ -50,6 +52,13 @@ public struct CLIRequest: Codable, Equatable, Sendable {
 
 /// The app's answer. Only the part the request asked for is filled in.
 public struct CLIResponse: Codable, Equatable, Sendable {
+    /// The running app's version and protocol, on every answer. Nil from apps older than these fields.
+    public var appVersion: String?
+    public var protocolVersion: Int?
+    /// `capabilities`: what the app and this command support.
+    public var capabilities: CLICapabilities?
+    /// `reclaim`: what running a tool's own cleanup did, or would do.
+    public var reclaim: CLIReclaimReport?
     public var error: String?
     /// Things worth knowing, like a scan still running.
     public var notes: [String]
@@ -320,6 +329,9 @@ public struct CLICleanupItem: Codable, Equatable, Sendable {
     public var group: String
     /// Nil when `diskforecast trash` can move it; otherwise the tool that reclaims it.
     public var tool: String?
+    /// How it's reclaimed, what that needs, and how much it's expected to give back. Nil from apps
+    /// older than this field.
+    public var maintenance: CLIMaintenance?
     public var bytes: Int64
     public var entries: [CLICleanupEntry]
 
@@ -329,6 +341,7 @@ public struct CLICleanupItem: Codable, Equatable, Sendable {
         title = item.title
         explanation = item.explanation
         group = item.group.rawValue
+        maintenance = CLIMaintenance(item)
         switch item.action {
         case .trash: tool = nil
         case .useTool(let name), .useApp(let name, _): tool = name
@@ -360,16 +373,6 @@ public struct CLICleanupEntry: Codable, Equatable, Sendable {
     public var eligibleBytes: Int64?
 }
 
-public struct CLITrashFailure: Codable, Equatable, Sendable {
-    public var path: String
-    public var reason: String
-
-    public init(path: String, reason: String) {
-        self.path = path
-        self.reason = reason
-    }
-}
-
 public enum CLIProtocol {
     /// Where the app listens. Kept short enough for a socket path (104 bytes).
     public static var socketURL: URL {
@@ -377,6 +380,9 @@ public enum CLIProtocol {
     }
 
     public static let bundleIdentifier = "app.diskforecast.DiskForecast"
+
+    /// Goes up whenever requests or answers gain something a client might rely on. 1 had no number.
+    public static let version = 2
 
     public static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
