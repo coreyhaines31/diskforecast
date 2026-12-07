@@ -30,6 +30,10 @@ final class ScanModel {
     private var pullRequests: [String: PullRequestState] = [:]
     /// The size of /Applications, measured beside the home folder for the storage meter. Nil until measured.
     private(set) var applicationsBytes: Int64?
+    /// The running scan, or the last one, for the `diskforecast` command.
+    private(set) var job: CLIScanJob?
+    /// Entries measured again on their own since the last scan, by path.
+    private(set) var entryMeasuredAt: [String: Date] = [:]
     /// Something slow underway that the menu should mention, like emptying the Trash.
     var activity: String? {
         didSet { onChange?() }
@@ -125,7 +129,7 @@ final class ScanModel {
         pendingFolders = separate
         state = .scanning(files: 0)
         onChange?()
-        showProgress(of: scanner)
+        showProgress(of: scanner, automatic: automatic)
         Task {
             async let scratch = Self.scanAgentScratch(priority: priority)
             async let temp = Self.scanUserTemp(priority: priority)
@@ -143,11 +147,17 @@ final class ScanModel {
         scanSeparately(separate, excluding: protected, priority: priority, generation: generation)
     }
 
-    private func showProgress(of scanner: DiskScanner) {
+    /// Starts a new job for the `diskforecast` command and keeps its counts current.
+    private func showProgress(of scanner: DiskScanner, automatic: Bool) {
+        job = CLIScanJob(id: CLIScanJob.newID(), automatic: automatic, startedAt: Date())
         progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated {
                 guard self.isScanning else { return }
-                self.state = .scanning(files: scanner.progress.files)
+                let progress = scanner.progress
+                self.job?.record(
+                    files: progress.files, bytes: progress.bytes, directories: progress.directories, at: Date()
+                )
+                self.state = .scanning(files: progress.files)
                 self.onChange?()
             }
         }
@@ -169,12 +179,15 @@ final class ScanModel {
     private func finish(result: ScanResult, fullAccess: Bool) async {
         progressTimer?.invalidate()
         scanner = nil
+        job?.enter(.listing, at: Date())
         self.result = result
+        entryMeasuredAt = [:]
         scannedWithFullDiskAccess = fullAccess
         onFinished?(result)
         finishedAt = Date()
         await rebuildItems()
         state = .done
+        job?.enter(.done, at: Date())
         onChange?()
         await refreshTrash()
         onReady?()
@@ -262,6 +275,34 @@ final class ScanModel {
 }
 
 extension ScanModel {
+    /// Stops the scan while it's still walking folders. Its partial result is dropped before anything
+    /// is saved, so the last complete scan, its cleanup list, and the saved folder sizes stay as they were.
+    func cancelScan() -> Bool {
+        guard isScanning, let scanner else { return false }
+        scanner.cancel()
+        progressTimer?.invalidate()
+        self.scanner = nil
+        // The scan's task and any folders measured on their own check this and drop what they found.
+        generation += 1
+        pendingFolders = []
+        state = result == nil ? .idle : .done
+        job?.enter(.cancelled, at: Date())
+        onChange?()
+        return true
+    }
+
+    /// Measures the named entries again and updates the list. Returns the items they're in.
+    func refresh(_ targets: [String]) async throws(CLIUsageError) -> [CleanupItem] {
+        let entries = try CleanupRefresh.entries(for: targets, in: items, home: home)
+        let sizes = await Task.detached(priority: .userInitiated) { CleanupRefresh.measure(entries) }.value
+        let paths = Set(entries.map(\.path))
+        items = CleanupRefresh.applying(sizes, measured: paths, to: items)
+        let now = Date()
+        for path in sizes.keys { entryMeasuredAt[path] = now }
+        onChange?()
+        return items.filter { $0.entries.contains { paths.contains($0.path) } }
+    }
+
     func measureTrash() {
         Task { await refreshTrash() }
     }

@@ -20,16 +20,21 @@ final class CLICommands {
     }
 
     func handle(_ request: CLIRequest) async -> CLIResponse {
+        var response = await respond(to: request)
+        if request.action != .open {
+            response.freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
+        }
+        return response
+    }
+
+    private func respond(to request: CLIRequest) async -> CLIResponse {
         switch request.action {
         case .status:
             return statusResponse()
         case .changes:
             return changes(days: request.days ?? 7)
         case .cleanup:
-            guard scan.result != nil else { return notScannedYet() }
-            var notes: [String] = []
-            if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
-            return CLIResponse(notes: notes, cleanup: scan.items.map(CLICleanupItem.init))
+            return cleanup()
         case .scan:
             return startScan()
         case .trash:
@@ -39,15 +44,70 @@ final class CLICommands {
         case .open:
             if let window = request.window { open(window) }
             return CLIResponse()
+        case .cancelScan:
+            let cancelled = scan.cancelScan()
+            return CLIResponse(
+                notes: [cancelled
+                    ? "Stopped the scan. Nothing it measured was saved; the last complete scan still stands."
+                    : "No scan is running."],
+                status: status(), scan: reportedJob()
+            )
+        case .refresh:
+            return await refresh(request.targets ?? [])
         }
     }
 
+    private func cleanup() -> CLIResponse {
+        guard scan.result != nil else { return notScannedYet() }
+        var notes: [String] = []
+        if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
+        if let note = staleNote() { notes.append(note) }
+        let measuredAt = scan.entryMeasuredAt
+        return CLIResponse(notes: notes, cleanup: scan.items.map { CLICleanupItem($0, measuredAt: measuredAt) })
+    }
+
+    /// Starts a scan, or joins the one already running when it was asked for too. Joining an
+    /// automatic one restarts it at full speed, under a new job ID.
     private func startScan() -> CLIResponse {
         guard scan.activity == nil else {
-            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.")
+            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.", busy: true)
         }
+        let running = scan.isScanning ? scan.job?.id : nil
         scan.scan()
-        return CLIResponse(status: status())
+        var job = reportedJob()
+        let joined = running != nil && running == job?.id
+        job?.attached = joined
+        return CLIResponse(status: status(), scan: job)
+    }
+
+    private func reportedJob() -> CLIScanJob? {
+        scan.job?.reported(pendingFolders: scan.pendingFolders.count)
+    }
+
+    private func refresh(_ targets: [String]) async -> CLIResponse {
+        guard scan.result != nil else { return notScannedYet() }
+        guard scan.activity == nil else {
+            return CLIResponse(error: "A cleanup is already running. Let it finish, then try again.", busy: true)
+        }
+        do {
+            let items = try await scan.refresh(targets)
+            disk.refresh()
+            let measuredAt = scan.entryMeasuredAt
+            return CLIResponse(
+                notes: ["Measured these again just now. The rest of the list is from the last scan."],
+                cleanup: items.map { CLICleanupItem($0, measuredAt: measuredAt) }
+            )
+        } catch {
+            return CLIResponse(error: error.message)
+        }
+    }
+
+    /// Says so when the cleanup list is from a scan more than 12 hours old.
+    private func staleNote() -> String? {
+        let freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
+        guard freshness.isStale, !scan.isScanning, let measuredAt = scan.finishedAt else { return nil }
+        return "This list is from a scan \(measuredAt.formatted(.relative(presentation: .named))). Measure again "
+            + "with: diskforecast scan --wait, or just what you'll clear with: diskforecast scan <id>"
     }
 
     private func statusResponse() -> CLIResponse {
@@ -62,7 +122,7 @@ final class CLICommands {
            gap.isWorthAStatusNote(capacityBytes: disk.capacityBytes) {
             notes.append(gap.statusNote(days: 7))
         }
-        return CLIResponse(notes: notes, status: status())
+        return CLIResponse(notes: notes, status: status(), scan: reportedJob())
     }
 
     private func status() -> CLIStatus {
@@ -124,7 +184,9 @@ final class CLICommands {
             ))
         }
         guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+            return CLIResponse(
+                error: "A scan or cleanup is already running. Let it finish, then try again.", busy: true
+            )
         }
         scan.activity = "Moving files to Trash…"
         defer { scan.activity = nil }
@@ -142,7 +204,9 @@ final class CLICommands {
 
     private func undo() -> CLIResponse {
         guard scan.activity == nil, !scan.isScanning else {
-            return CLIResponse(error: "A scan or cleanup is already running. Let it finish, then try again.")
+            return CLIResponse(
+                error: "A scan or cleanup is already running. Let it finish, then try again.", busy: true
+            )
         }
         scan.activity = "Restoring files…"
         defer { scan.activity = nil }
