@@ -12,6 +12,8 @@ Usage:
   diskforecast scan [--wait] [--json]
   diskforecast trash <id or path>... [--yes] [--json]
   diskforecast undo [--json]
+  diskforecast reclaim <id> [--yes] [--json]
+  diskforecast capabilities [--json]
   diskforecast open forecast|cleanup|system-data|settings
 
 Commands:
@@ -25,6 +27,11 @@ Commands:
             only shows what it would move. Only what's on the cleanup list can be moved,
             and nothing is deleted: you can put it all back until you empty the Trash.
   undo      Put back everything the last trash run moved, from here or the app.
+  reclaim   Run the cleanup of an item whose own tool reclaims it, like pnpm store prune. Without
+            --yes it only shows the command, what it needs, and what it removes and keeps. With
+            --yes it runs that command (never through a shell) and measures what came back. It
+            never starts Docker or anything else that isn't running.
+  capabilities  The app's and this command's versions, and what they support.
   open      Show one of Disk Forecast's windows.
 
 Exit status:
@@ -245,6 +252,9 @@ func describe(_ items: [CLICleanupItem]) -> String {
             lines.append("  \(item.title) · \(Bytes.format(item.bytes)) · id: \(item.id)")
             lines.append("  \(item.explanation)")
             if let tool = item.tool { lines.append("  Reclaim this with \(tool)'s own command, not the Trash.") }
+            if let maintenance = item.maintenance, maintenance.kind == .toolCommand {
+                lines.append(contentsOf: describe(maintenance).map { "  " + $0 })
+            }
             for entry in item.entries.prefix(10) {
                 let detail = entry.detail.map { " (\($0))" } ?? ""
                 lines.append("    \(Bytes.format(entry.bytes).padding(toLength: 8, withPad: " ", startingAt: 0)) "
@@ -320,6 +330,7 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let cleanup = response.cleanup { sections.append(describe(cleanup)) }
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
+    sections += maintenanceSections(response)
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
     return succeeded
 }
@@ -353,6 +364,7 @@ case .version:
     print(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")
 case .send(let request, let json, let wait, let needBytes):
     var response = sendLaunchingApp(request)
+    checkVersions(&response, for: request)
     if let needBytes, let status = response.status {
         response.headroom = CLIHeadroom(neededBytes: needBytes, status: status)
     } else if needBytes != nil, response.error == nil {

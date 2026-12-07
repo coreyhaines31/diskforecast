@@ -155,8 +155,23 @@ diskforecast undo                   # puts back everything the last trash run mo
 - **`trash`** takes item IDs or paths from the cleanup list. Without `--yes` it only shows what it would move. It refuses anything that isn't on the list, and like the app it only ever moves things to the Trash. Empty the Trash to get the space back.
 - **`undo`** puts back everything the last trash run moved, whether it ran from Terminal or the Cleanup window. If an app has already made a new folder in the same place, that item stays in the Trash.
 - **`scan`** measures again (`--wait` waits until it's done), and **`open forecast`**, **`open cleanup`**, **`open system-data`**, or **`open settings`** shows a window.
+- **`reclaim <id>`** is for items a tool owns, like the pnpm store, Go's module cache, or Docker. Without `--yes` it shows the exact command, what it needs, and what it removes and keeps. With `--yes` it runs that command directly (never through a shell) and reports how much free space actually grew. It never starts Docker or anything else that isn't already running, and it never deletes Docker's disk image, which holds your volumes.
+- **`capabilities`** shows the running app's version, this command's version, the protocol version they speak, and every operation they support. When they don't match it says so, and with `--json` every answer carries `appVersion` and `protocolVersion`.
 - Add `--json` to any command for output a script or agent can read. If Disk Forecast isn't running, the command opens it in the background.
 - The command exits 0 when it worked, 1 for an error, and 3 when `status --need` finds there isn't room.
+
+### For agents: the local API
+
+Everything below is in `--json` output. New fields are only ever added; older apps leave them out.
+
+- `diskforecast capabilities --json` → `capabilities`: `appVersion`, `cliVersion`, `protocolVersion`, `cliProtocolVersion`, `operations` (each with `name`, `usage`, `changesThings`, `needsConfirmation`), `trashPurge` (always `false`: nothing here empties the Trash or deletes outright; only the person does that, in the app), and `mismatches` (plain sentences, empty when everything matches).
+- Each `cleanup` item has `maintenance`:
+  - `kind`: `trash` (use `diskforecast trash`), `toolCommand` (the owning tool's own command), or `openApp` (the person removes things in that app).
+  - `prerequisites`: each with `kind` (`executable`, `daemon`, `app`), `name`, `state` (`met`, `missing`, `unknown`), `path` where found, and `detail`. A daemon that isn't running, like Docker, is `missing`. Disk Forecast never starts it.
+  - `inspect`: a read-only command as an argument list, like `["pnpm","store","path"]` or `["docker","system","df"]`.
+  - `operation`: `argv` (run it directly, not through a shell), `runWith` (the `diskforecast reclaim` command that runs it and measures the result), `effect` (`trash`, `prune`, `clear`, `open`), `scope`, `consequences`, `reversible`, and `needsConfirmation` (always `true`: show the person and ask first). Missing when there's nothing safe to run.
+  - `reclaim`: `logicalBytes` (what it takes up), `estimate` (`eligible` with `estimatedBytes`, or `unknown`), and a `note`. A pnpm store's size is not an estimate: a prune removes only what nothing uses, so it is `unknown`.
+- `diskforecast reclaim <id> --yes --json` → `reclaim`: `executable`, `exitStatus`, `output` (its last 2,000 characters), `freeBytesBefore`, `freeBytesAfter`, and `measuredReclaimedBytes`, which is how much free space actually grew (anything else writing at the same time counts too).
 
 **Installing the command:** Homebrew links it for you. If you installed from the DMG, open **Settings… › General** and click **Install…** next to **diskforecast command** (macOS asks for your password), or link it yourself:
 
