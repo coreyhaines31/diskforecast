@@ -4,7 +4,7 @@ import Foundation
 /// only the signed-in user can open, one request per connection.
 public struct CLIRequest: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case status, changes, cleanup, scan, trash, undo, open
+        case status, changes, cleanup, scan, trash, undo, open, purge
         /// Stop the running scan. Older apps refuse it instead of starting a scan.
         case cancelScan = "cancel-scan"
         /// Measure the named cleanup items or entries again, without a whole scan.
@@ -24,15 +24,27 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var confirmed: Bool?
     /// `open`: which window to show.
     public var window: Window?
+    /// `trash`: move only what no running program is using, and leave the rest without counting it
+    /// as a failure. Nil from commands older than this field.
+    public var inactiveOnly: Bool?
+    /// `purge`: the trash batch to delete from the Trash for good. `confirmed` deletes it; without
+    /// it, purge only says what it would delete.
+    public var batch: String?
+    /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
+    public var cleanupQuery: CLICleanupQuery?
 
     public init(
-        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil
+        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
+        inactiveOnly: Bool? = nil, batch: String? = nil, cleanupQuery: CLICleanupQuery? = nil
     ) {
         self.action = action
         self.days = days
         self.targets = targets
         self.confirmed = confirmed
         self.window = window
+        self.inactiveOnly = inactiveOnly
+        self.batch = batch
+        self.cleanupQuery = cleanupQuery
     }
 }
 
@@ -56,11 +68,16 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var busy: Bool?
     /// `scan --timeout`: the wait ran out while the scan was still going. Pick it up with --job.
     public var timedOut: Bool?
+    /// `purge`: what was, or would be, deleted from the Trash. Nil from apps older than this field.
+    public var purge: CLIPurgeReport?
+    /// `cleanup` with a query: the part of the list asked for. Nil from apps older than this field.
+    public var cleanupReport: CLICleanupReport?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
         cleanup: [CLICleanupItem]? = nil, trash: CLITrashReport? = nil, undo: CLIUndoReport? = nil,
-        headroom: CLIHeadroom? = nil, scan: CLIScanJob? = nil, freshness: CLIFreshness? = nil, busy: Bool? = nil
+        headroom: CLIHeadroom? = nil, purge: CLIPurgeReport? = nil, cleanupReport: CLICleanupReport? = nil,
+        scan: CLIScanJob? = nil, freshness: CLIFreshness? = nil, busy: Bool? = nil
     ) {
         self.error = error
         self.notes = notes
@@ -70,6 +87,8 @@ public struct CLIResponse: Codable, Equatable, Sendable {
         self.trash = trash
         self.undo = undo
         self.headroom = headroom
+        self.purge = purge
+        self.cleanupReport = cleanupReport
         self.scan = scan
         self.freshness = freshness
         self.busy = busy
@@ -334,35 +353,11 @@ public struct CLICleanupEntry: Codable, Equatable, Sendable {
     /// When `diskforecast scan <id>` measured this entry again on its own. Nil when its size is
     /// from the last scan.
     public var measuredAt: Date?
-}
-
-public struct CLITrashReport: Codable, Equatable, Sendable {
-    /// False for a preview: nothing was moved.
-    public var confirmed: Bool
-    /// What was moved, or what would be.
-    public var paths: [String]
-    public var bytes: Int64
-    public var failed: [CLITrashFailure]
-
-    public init(confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
-        self.confirmed = confirmed
-        self.paths = paths
-        self.bytes = bytes
-        self.failed = failed
-    }
-}
-
-/// What the last trash run put back where it was.
-public struct CLIUndoReport: Codable, Equatable, Sendable {
-    public var paths: [String]
-    public var bytes: Int64
-    public var failed: [CLITrashFailure]
-
-    public init(paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
-        self.paths = paths
-        self.bytes = bytes
-        self.failed = failed
-    }
+    /// What a running program is using in it, which a trash run leaves in place. Only present
+    /// when something is.
+    public var blocked: [CLIBlockedPath]?
+    /// What can go without quitting anything. Only present when something in it is in use.
+    public var eligibleBytes: Int64?
 }
 
 public struct CLITrashFailure: Codable, Equatable, Sendable {

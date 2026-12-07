@@ -81,12 +81,53 @@ server.registerTool(
       "worthALook (needs the person's judgment, like git worktrees, big downloads, or AI models). Each item has an id, " +
       "bytes, an explanation of why it's safe or worth a look, and its entries (paths with sizes). Items with a tool " +
       "are reclaimed with that tool's own command, not the Trash. Use for 'what can I clean up?'. " +
-      "Read-only: to clear something, the person uses Cleanup in the Disk Forecast app.",
-    inputSchema: {},
+      "Read-only: to clear something, the person uses Cleanup in the Disk Forecast app. " +
+      "The full list can be long. Pass any option below to get a bounded cleanupReport instead: total and matched " +
+      "counts and bytes, per-group and per-item totals, and one page of candidates (largest first, each with a " +
+      "stable id), with omitted and nextCursor saying what's left. stale and nextAction say when to rescan. " +
+      "Start with summary: true, then narrow by path, group, id, or minBytes.",
+    inputSchema: {
+      summary: z.boolean().optional().describe("Only totals per group and item, no paths."),
+      groups: z.array(z.enum(["safeToClear", "worthALook"])).optional().describe("Only these groups."),
+      ids: z.array(z.string().min(1)).optional().describe("Only these item ids, like stale-builds."),
+      path: z.string().min(1).optional().describe("Only entries at or under this folder, like ~/code/app."),
+      minBytes: z.number().int().min(1).optional().describe("Only entries at least this big, in bytes."),
+      eligible: z.boolean().optional().describe("Only what could be moved to the Trash now."),
+      limit: z.number().int().min(1).max(1000).optional().describe("Candidates per page, 1-1000. Default 50."),
+      cursor: z.string().min(1).optional().describe("nextCursor from the previous page."),
+      candidates: z.array(z.string().min(1)).max(100).optional().describe("Fetch these candidate ids only."),
+    },
     annotations: { ...readOnly, title: "What can be cleaned up" },
   },
-  async () => respond(["cleanup"]),
+  async (input) => respond(cleanupArgs(input)),
 );
+
+type CleanupInput = {
+  summary?: boolean;
+  groups?: string[];
+  ids?: string[];
+  path?: string;
+  minBytes?: number;
+  eligible?: boolean;
+  limit?: number;
+  cursor?: string;
+  candidates?: string[];
+};
+
+// Turns the tool's options into diskforecast cleanup flags. With none, it asks for the full list as before.
+export function cleanupArgs(input: CleanupInput): string[] {
+  const args = ["cleanup"];
+  if (input.summary) args.push("--summary");
+  if (input.eligible) args.push("--eligible");
+  if (input.groups?.length) args.push("--group", input.groups.join(","));
+  if (input.ids?.length) args.push("--id", input.ids.join(","));
+  if (input.path) args.push("--path", input.path);
+  if (input.minBytes) args.push("--min-size", `${input.minBytes}B`);
+  if (input.limit) args.push("--limit", String(input.limit));
+  if (input.cursor) args.push("--cursor", input.cursor);
+  if (input.candidates?.length) args.push("--candidate", input.candidates.join(","));
+  return args;
+}
 
 registerFeedbackTool(server, VERSION);
 

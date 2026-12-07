@@ -27,7 +27,7 @@ public enum CLIArguments {
         switch name {
         case "help", "-h", "--help": return .help
         case "version", "-v", "--version": return .version
-        case "status", "cleanup", "undo":
+        case "status", "undo":
             try options.parse(allowing: name == "status" ? ["--need"] : [])
             try options.noPositionals()
             let request = CLIRequest(action: CLIRequest.Action(rawValue: name) ?? .status)
@@ -40,15 +40,38 @@ public enum CLIArguments {
             try options.parse(allowing: ["--wait", "--timeout", "--job", "--jsonl", "--cancel"])
             return try scan(options)
         case "trash":
-            try options.parse(allowing: ["--yes"])
+            try options.parse(allowing: ["--yes", "--inactive-only"])
             guard !options.positionals.isEmpty else {
                 throw CLIUsageError("Name what to move, like: diskforecast trash xcode-derived-data")
             }
-            let request = CLIRequest(action: .trash, targets: options.positionals, confirmed: options.yes)
+            let request = CLIRequest(
+                action: .trash, targets: options.positionals, confirmed: options.yes, inactiveOnly: options.inactiveOnly
+            )
             return .send(request, json: options.json)
         case "open":
             try options.parse()
             return .send(CLIRequest(action: .open, window: try window(options.positionals)), json: options.json)
+        default:
+            return try parseMore(name, options: &options)
+        }
+    }
+
+    /// Commands added after the first few, kept apart so `parse` stays short.
+    private static func parseMore(_ name: String, options: inout Options) throws(CLIUsageError) -> CLICommand {
+        switch name {
+        case "cleanup":
+            try options.parse(allowing: CLICleanupQuery.switches.union(CLICleanupQuery.valueOptions))
+            try options.noPositionals()
+            let query = try CLICleanupQuery(options: options.values)
+            return .send(CLIRequest(action: .cleanup, cleanupQuery: query), json: options.json)
+        case "purge":
+            try options.parse(allowing: ["--yes"])
+            guard options.positionals.count == 1, TrashBatch.isValidID(options.positionals[0]) else {
+                throw CLIUsageError("Name one trash batch, like: diskforecast purge 20261207-143012-3fa9c1. "
+                    + "diskforecast trash --yes prints the batch it made.")
+            }
+            let request = CLIRequest(action: .purge, confirmed: options.yes, batch: options.positionals[0])
+            return .send(request, json: options.json)
         default:
             throw CLIUsageError("Unknown command: \(name)")
         }
@@ -88,12 +111,16 @@ public enum CLIArguments {
         var json = false
         var wait = false
         var yes = false
+        /// Nil unless asked for, so requests stay as they were without it.
+        var inactiveOnly: Bool?
         var days: Int?
         var need: Int64?
         var timeout: TimeInterval?
         var job: String?
         var jsonl = false
         var cancel = false
+        /// Options added later, by name: what followed each, or "" for one that takes nothing.
+        var values: [String: [String]] = [:]
 
         init(command: String, arguments: [String]) {
             self.command = command
@@ -111,15 +138,36 @@ public enum CLIArguments {
                     throw CLIUsageError("Unknown option for \(command): \(argument)")
                 }
                 switch argument {
-                case "--json": json = true
-                case "--wait": wait = true
-                case "--yes": yes = true
-                case "--jsonl": jsonl = true
-                case "--cancel": cancel = true
+                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel": turnOn(argument)
                 case "--days", "--need", "--timeout", "--job": try parseValue(of: argument)
-                default: break
+                default: try collect(argument)
                 }
             }
+        }
+
+        /// Sets an on/off option like --yes.
+        private mutating func turnOn(_ option: String) {
+            switch option {
+            case "--json": json = true
+            case "--wait": wait = true
+            case "--yes": yes = true
+            case "--inactive-only": inactiveOnly = true
+            case "--jsonl": jsonl = true
+            default: cancel = true
+            }
+        }
+
+        /// Notes an option added later, with the value that follows it unless it's an on/off one.
+        private mutating func collect(_ option: String) throws(CLIUsageError) {
+            guard !CLICleanupQuery.switches.contains(option) else {
+                values[option, default: []].append("")
+                return
+            }
+            guard let value = arguments.first, !value.hasPrefix("-") else {
+                throw CLIUsageError("\(option) needs a value.")
+            }
+            arguments.removeFirst()
+            values[option, default: []].append(value)
         }
 
         /// Reads the value that follows an option like --days 30.
