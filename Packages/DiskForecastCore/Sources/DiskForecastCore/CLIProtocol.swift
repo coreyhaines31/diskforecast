@@ -11,6 +11,8 @@ public struct CLIRequest: Codable, Equatable, Sendable {
         case cancelScan = "cancel-scan"
         /// Measure the named cleanup items or entries again, without a whole scan.
         case refresh
+        /// Look at what ~/Library/CloudStorage stores locally, from metadata only.
+        case cloudStorage = "cloud-storage"
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -81,6 +83,8 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var purge: CLIPurgeReport?
     /// `cleanup` with a query: the part of the list asked for. Nil from apps older than this field.
     public var cleanupReport: CLICleanupReport?
+    /// `cloud-storage`: what ~/Library/CloudStorage holds. Nil from apps older than this field.
+    public var cloudStorage: CLICloudStorage?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,

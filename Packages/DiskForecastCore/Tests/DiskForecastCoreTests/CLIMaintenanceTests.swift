@@ -105,7 +105,7 @@ struct CLICapabilitiesTests {
         #expect(confirmed.sorted() == ["purge", "reclaim", "trash"])
         // Every request the app takes is listed, so nothing it supports goes unmentioned.
         let actions = ["status", "changes", "cleanup", "scan", "trash", "undo", "open", "capabilities", "reclaim",
-                       "purge"]
+                       "purge", "cloud-storage"]
         for action in actions { #expect(CLIRequest.Action(rawValue: action) != nil && names.contains(action)) }
     }
 
