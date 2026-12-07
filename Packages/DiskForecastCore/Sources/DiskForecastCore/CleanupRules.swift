@@ -251,7 +251,8 @@ extension CleanupCatalog {
             ) { catalog, _ in catalog.fixed(["go/pkg/mod"]) },
             CleanupRule(
                 id: "disk-images", title: "Disk images and installers",
-                explanation: "DMG, ISO, and PKG files. Once an app is installed, its installer is usually not needed.",
+                explanation: "DMG, ISO, and PKG files. Once an app is installed, its installer is usually not needed. "
+                    + "Disk images an app or tool runs from, like a virtual machine's or a simulator's, aren't listed.",
                 group: .worthALook
             ) { catalog, scan in catalog.diskImages(scan) },
             CleanupRule(
