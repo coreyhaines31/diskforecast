@@ -341,6 +341,8 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
     /// Whether only what nothing is using was asked for. Then `paths` and `bytes` leave out what's
     /// blocked, and blocked paths aren't failures.
     public var inactiveOnly: Bool?
+    /// Parts picked inside listed build folders, each beside its folder's full size. Nil when none were.
+    public var selections: [CLISelection]?
 
     public init(confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
         self.confirmed = confirmed
