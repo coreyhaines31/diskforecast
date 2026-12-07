@@ -26,10 +26,7 @@ final class CLICommands {
         case .changes:
             return changes(days: request.days ?? 7)
         case .cleanup:
-            guard scan.result != nil else { return notScannedYet() }
-            var notes: [String] = []
-            if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
-            return CLIResponse(notes: notes, cleanup: scan.items.map(CLICleanupItem.init))
+            return cleanup()
         case .scan:
             return startScan()
         case .trash:
@@ -39,7 +36,30 @@ final class CLICommands {
         case .open:
             if let window = request.window { open(window) }
             return CLIResponse()
+        case .capabilities, .reclaim:
+            return await maintenance(request)
         }
+    }
+
+    /// `capabilities` and `reclaim`.
+    private func maintenance(_ request: CLIRequest) async -> CLIResponse {
+        guard request.action == .reclaim else {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            var response = CLIResponse()
+            response.capabilities = .app(version: version)
+            return response
+        }
+        guard scan.result != nil else { return notScannedYet() }
+        return await ToolReclaim.reclaim(
+            request.targets?.first ?? "", confirmed: request.confirmed ?? false, scan: scan, disk: disk
+        )
+    }
+
+    private func cleanup() -> CLIResponse {
+        guard scan.result != nil else { return notScannedYet() }
+        var notes: [String] = []
+        if scan.isScanning { notes.append("A new scan is running. This list is from the last one.") }
+        return CLIResponse(notes: notes, cleanup: ToolReclaim.checked(scan.items.map(CLICleanupItem.init)))
     }
 
     private func startScan() -> CLIResponse {
