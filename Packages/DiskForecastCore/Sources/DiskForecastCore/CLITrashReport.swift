@@ -29,6 +29,14 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
     public var inactiveOnly: Bool?
     /// Parts picked inside listed build folders, each beside its folder's full size. Nil when none were.
     public var selections: [CLISelection]?
+    /// Free space read just before the first move and after the last, the same readings
+    /// `measuredFreedBytes` compares. Nil for a preview, and from apps older than these fields.
+    public var freeBytesBefore: Int64?
+    public var freeBytesAfter: Int64?
+    /// The run measured: estimate, what stayed, what moved, the signed change in free space with
+    /// when it was read, and what's now waiting in the Trash. Nil for a preview, and from apps older
+    /// than this field.
+    public var reclaim: CLIReclaimStep?
 
     public init(
         confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = [], batch: String? = nil,
