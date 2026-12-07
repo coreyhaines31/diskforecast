@@ -21,6 +21,8 @@ public struct SimulatorDevice: Sendable, Equatable {
     public let isAvailable: Bool
     public let dataBytes: Int64
     public let lastUsed: Date?
+    /// simctl's state, like "Booted" or "Shutdown". Nil when it didn't say.
+    public var state: String?
 }
 
 public struct SimulatorRuntime: Sendable, Equatable {
@@ -30,6 +32,9 @@ public struct SimulatorRuntime: Sendable, Equatable {
     public let bytes: Int64
     public let isDeletable: Bool
     public let lastUsed: Date?
+    /// Where macOS mounts the runtime's disk image. What's there is the image's contents, already
+    /// counted in `bytes`, so it's never measured again.
+    public var mountPath: String?
 
     /// "iOS 26.4"
     public var title: String {
@@ -54,13 +59,14 @@ public enum Simulators {
             let isAvailable: Bool?
             let dataPathSize: Int64?
             let lastUsedAt: String?
+            let state: String?
         }
         guard let list = try? JSONDecoder().decode(List.self, from: data) else { return [] }
         return list.devices.flatMap { runtime, devices in
             devices.map {
                 SimulatorDevice(
                     name: $0.name, udid: $0.udid, runtime: runtime, isAvailable: $0.isAvailable ?? true,
-                    dataBytes: $0.dataPathSize ?? 0, lastUsed: $0.lastUsedAt.flatMap(date)
+                    dataBytes: $0.dataPathSize ?? 0, lastUsed: $0.lastUsedAt.flatMap(date), state: $0.state
                 )
             }
         }
@@ -75,12 +81,14 @@ public enum Simulators {
             let sizeBytes: Int64?
             let deletable: Bool?
             let lastUsedAt: String?
+            let mountPath: String?
         }
         guard let list = try? JSONDecoder().decode([String: Runtime].self, from: data) else { return [] }
         return list.values.map {
             SimulatorRuntime(
                 identifier: $0.identifier, platform: $0.platformIdentifier ?? "", version: $0.version ?? "",
-                bytes: $0.sizeBytes ?? 0, isDeletable: $0.deletable ?? false, lastUsed: $0.lastUsedAt.flatMap(date)
+                bytes: $0.sizeBytes ?? 0, isDeletable: $0.deletable ?? false, lastUsed: $0.lastUsedAt.flatMap(date),
+                mountPath: $0.mountPath
             )
         }
         .sorted { $0.bytes > $1.bytes }
