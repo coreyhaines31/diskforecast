@@ -75,3 +75,20 @@ public struct CLIEligiblePath: Codable, Equatable, Sendable {
         self.within = within
     }
 }
+
+/// A part picked inside a build folder on the cleanup list, like `.next/server`.
+public struct CLISelection: Codable, Equatable, Sendable {
+    public var path: String
+    /// What the picked part holds.
+    public var bytes: Int64
+    /// The listed build folder it's in, and what all of that folder holds.
+    public var within: String
+    public var withinBytes: Int64
+
+    public init(_ selection: BuildSelection) {
+        path = selection.path
+        bytes = selection.bytes
+        within = selection.root.path
+        withinBytes = selection.root.bytes
+    }
+}
