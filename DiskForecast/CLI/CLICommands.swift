@@ -55,7 +55,7 @@ final class CLICommands {
         case .open:
             request.window.map(open)
             return CLIResponse()
-        case .capabilities, .reclaim:
+        case .capabilities, .reclaim, .cloudStorage:
             return await maintenance(request)
         case .cancelScan, .refresh:
             return await rescan(request)
@@ -363,8 +363,9 @@ extension CLICommands {
 
 // Capabilities and reclaim, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
-    /// `capabilities` and `reclaim`.
+    /// `capabilities`, `reclaim`, and `cloud-storage`.
     private func maintenance(_ request: CLIRequest) async -> CLIResponse {
+        if request.action == .cloudStorage { return await cloudStorage() }
         guard request.action == .reclaim else {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             var response = CLIResponse()

@@ -18,6 +18,7 @@ Usage:
   diskforecast purge <batch> [--yes] [--json]
   diskforecast reclaim <id> [--yes] [--json]
   diskforecast capabilities [--json]
+  diskforecast cloud-storage [--json]
   diskforecast open forecast|cleanup|system-data|settings
 
 Commands:
@@ -51,6 +52,9 @@ Commands:
             --yes it runs that command (never through a shell) and measures what came back. It
             never starts Docker or anything else that isn't running.
   capabilities  The app's and this command's versions, and what they support.
+  cloud-storage What ~/Library/CloudStorage holds, which scans skip: which folders a provider manages,
+            and what the rest store on this Mac, by app or project type. Reads only sizes and flags, so
+            nothing online-only is downloaded, and never moves anything here.
   open      Show one of Disk Forecast's windows.
 
 Exit status:
@@ -84,7 +88,8 @@ func send(_ request: CLIRequest) -> CLIResponse? {
     // Moving many things to the Trash can take a while, and comparing a copy of a big folder with its
     // original longer; a stuck app still can't hold this up forever.
     let trashing = (request.action == .trash || request.action == .purge) && request.confirmed == true
-    var timeout = timeval(tv_sec: trashing ? 1_800 : 60, tv_usec: 0)
+    // A big archive in cloud storage can take a while to walk, too.
+    var timeout = timeval(tv_sec: trashing || request.action == .cloudStorage ? 1_800 : 60, tv_usec: 0)
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     guard var address = socketAddress() else { fail("The path to Disk Forecast's socket is too long.") }
@@ -335,6 +340,7 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
     sections += [response.purge.map(describe)].compactMap { $0 }
+    sections += [response.cloudStorage.map(describe)].compactMap { $0 }
     sections += maintenanceSections(response)
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
     return succeeded
