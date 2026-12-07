@@ -38,7 +38,7 @@ final class CLICommands {
     private func respond(to request: CLIRequest) async -> CLIResponse {
         switch request.action {
         case .status:
-            return statusResponse()
+            return await statusResponse()
         case .changes:
             return changes(days: request.days ?? 7)
         case .cleanup:
@@ -64,9 +64,12 @@ final class CLICommands {
         }
     }
 
-    private func statusResponse() -> CLIResponse {
+    private func statusResponse() async -> CLIResponse {
         disk.refresh()
+        // Finder or the trash command may have changed the Trash since it was measured.
+        _ = await scan.currentTrashBytes()
         var notes: [String] = []
+        if FullDiskAccess.isGranted, let reason = scan.trash.failure { notes.append(reason) }
         if !FullDiskAccess.isGranted {
             notes.append("Full Disk Access is off, so some folders aren't measured. "
                 + "Turn it on in System Settings › Privacy & Security › Full Disk Access.")
@@ -96,13 +99,16 @@ final class CLICommands {
         case .cleared: outlook = "cleared"
         case .swinging: outlook = "swinging"
         }
-        return CLIStatus(
+        var status = CLIStatus(
             freeBytes: disk.freeBytes, capacityBytes: disk.capacityBytes, purgeableBytes: disk.purgeableBytes,
             outlook: outlook, forecast: disk.forecastPhrase, daysUntilFull: daysUntilFull, bytesPerDay: bytesPerDay,
             lowOnSpace: disk.lowSpaceWarning != nil, scanning: scan.isScanning, lastScan: scan.finishedAt,
             fullDiskAccess: FullDiskAccess.isGranted, safeToClearBytes: scan.safeToClearBytes,
-            lowestFreeBytesToday: disk.history.lowestFreeBytes(on: Date()), trashBytes: scan.trashBytes
+            lowestFreeBytesToday: disk.history.lowestFreeBytes(on: Date()),
+            trashBytes: scan.trash.isCurrent ? scan.trashBytes : nil
         )
+        status.trashMeasurement = CLITrashMeasurement(scan.trash)
+        return status
     }
 
     private func changes(days: Int) -> CLIResponse {
