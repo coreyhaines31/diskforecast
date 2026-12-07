@@ -38,11 +38,13 @@ public enum CLIArguments {
             try options.noPositionals()
             return .send(CLIRequest(action: .scan), json: options.json, wait: options.wait)
         case "trash":
-            try options.parse(allowing: ["--yes"])
+            try options.parse(allowing: ["--yes", "--inactive-only"])
             guard !options.positionals.isEmpty else {
                 throw CLIUsageError("Name what to move, like: diskforecast trash xcode-derived-data")
             }
-            let request = CLIRequest(action: .trash, targets: options.positionals, confirmed: options.yes)
+            let request = CLIRequest(
+                action: .trash, targets: options.positionals, confirmed: options.yes, inactiveOnly: options.inactiveOnly
+            )
             return .send(request, json: options.json)
         case "open":
             try options.parse()
@@ -67,6 +69,8 @@ public enum CLIArguments {
         var json = false
         var wait = false
         var yes = false
+        /// Nil unless asked for, so requests stay as they were without it.
+        var inactiveOnly: Bool?
         var days: Int?
         var need: Int64?
 
@@ -89,6 +93,7 @@ public enum CLIArguments {
                 case "--json": json = true
                 case "--wait": wait = true
                 case "--yes": yes = true
+                case "--inactive-only": inactiveOnly = true
                 case "--days", "--need": try parseValue(of: argument)
                 default: break
                 }

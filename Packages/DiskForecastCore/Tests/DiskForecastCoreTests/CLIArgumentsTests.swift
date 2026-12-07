@@ -26,6 +26,10 @@ struct CLIArgumentsTests {
         #expect(try parse("trash logs --yes") == .send(
             CLIRequest(action: .trash, targets: ["logs"], confirmed: true), json: false
         ))
+        #expect(try parse("trash agent-leftovers --inactive-only --json") == .send(
+            CLIRequest(action: .trash, targets: ["agent-leftovers"], confirmed: false, inactiveOnly: true), json: true
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --inactive-only") }
     }
 
     @Test func refusesWhatItDoesNotKnow() {
