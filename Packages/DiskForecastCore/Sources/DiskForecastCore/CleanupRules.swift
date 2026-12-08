@@ -288,6 +288,14 @@ extension CleanupCatalog {
                 group: .worthALook, action: .useTool("docker")
             ) { catalog, _ in catalog.fixed(["Library/Containers/com.docker.docker/Data/vms"]) },
             CleanupRule(
+                id: "prisma-dev-data", title: "Prisma development databases",
+                explanation: "Data local Prisma development services (prisma dev) keep in a SQLite database. "
+                    + "It's database state, not a cache: removing it loses that service's data. prisma dev rm "
+                    + "removes a stopped service's data after asking. Deleting streams or shortening their "
+                    + "retention doesn't shrink the file until it's compacted, a separate step.",
+                group: .worthALook, action: .useTool("prisma")
+            ) { catalog, scan in catalog.prismaDevServices(scan) },
+            CleanupRule(
                 id: "virtual-machines", title: "Virtual machines",
                 explanation: "Whole computers saved as files by Parallels, UTM, or VMware. Each is usually "
                     + "many gigabytes.",
