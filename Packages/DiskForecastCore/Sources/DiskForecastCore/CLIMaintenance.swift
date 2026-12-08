@@ -72,6 +72,8 @@ public struct CLIMaintenance: Codable, Equatable, Sendable {
         case .useTool(let tool):
             if tool == "docker" {
                 self = Self.docker(bytes: item.bytes)
+            } else if tool == "simctl" {
+                self = Self.simulators(bytes: item.bytes)
             } else if let cache = ToolCache.all.first(where: { $0.id == item.id }) {
                 self = Self.toolCache(cache, id: item.id, bytes: item.bytes)
             } else {
@@ -309,6 +311,7 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
                 + "[--path <dir>] [--min-size <size>] [--older-than <days>] [--eligible] [--limit <n>] [--cursor <c>] "
                 + "[--candidate <id>] [--json]"),
             Operation(name: "capabilities", usage: "diskforecast capabilities [--json]"),
+            Operation(name: "usage", usage: "diskforecast usage [--outside] [--json]"),
             Operation(name: "scan", usage: "diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] "
                 + "[--jsonl] [--cancel] [<id or path>...] [--json]", changesThings: true),
             Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]",
