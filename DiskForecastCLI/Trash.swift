@@ -32,6 +32,10 @@ func describe(_ report: CLITrashReport) -> String {
         lines.append("Couldn't move \(report.failed.count):")
         lines += report.failed.map { "  \(shortened($0.path)): \($0.reason)" }
     }
+    if let recovery = report.recovery {
+        lines.append("If deleted from the Trash (the size above is what the cleanup list attributes):")
+        lines += recovery.explanation.map { "  " + $0 }
+    }
     if !report.confirmed { lines.append("Run it again with --yes to move them.") }
     if let batch = report.batch {
         lines.append("Batch: \(batch). Delete just this batch from the Trash with: diskforecast purge \(batch)")

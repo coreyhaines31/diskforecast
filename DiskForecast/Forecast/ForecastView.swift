@@ -42,6 +42,13 @@ struct ForecastView: View {
                     }
                     Text(disk.forecastPhrase)
                         .padding(.top, disk.lowSpaceWarning == nil ? 4 : 0)
+                    if let notes = disk.forecastEvidence?.notes, !notes.isEmpty {
+                        Text(notes.joined(separator: " "))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
+                    }
                 }
                 Spacer()
                 Picker("Range", selection: $range) {
@@ -97,7 +104,8 @@ struct ForecastView: View {
 
     private static let footnote = "Free space is saved every hour and checked every five minutes, or every minute "
         + "while space is low or falling fast. Each day keeps its last reading and its lowest. The forecast follows "
-        + "the typical daily change over the last two weeks, so one big download or cleanup doesn't set it. "
+        + "the typical daily change over the last two weeks, so one big download or cleanup doesn't set it, and "
+        + "leaves out space a cleanup here measurably got back, since that's one-time space. "
         + "Folder sizes are saved after each scan to show what changed. Your history stays on this Mac."
 
     private static func lowestText(_ point: ForecastSeries.Point) -> String {

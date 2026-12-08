@@ -38,6 +38,24 @@ final class DiskStatus {
         Forecast.outlook(history: history, currentFreeBytes: freeBytes)
     }
 
+    /// What stands behind the forecast: space cleanups got back, how far days vary, how sure it is.
+    var forecastEvidence: Forecast.Evidence? {
+        Forecast.evidence(history: history, currentFreeBytes: freeBytes)
+    }
+
+    /// Reads free space after a cleanup and credits the day with what it measurably got back, so the
+    /// forecast treats it as one-time space rather than the disk filling more slowly.
+    func recordRecovered(_ bytes: Int64) {
+        #if DEBUG
+        if DemoMode.isOn { return }
+        #endif
+        guard bytes > 0, read() else { return }
+        let now = Date()
+        history.recordRecovered(bytes, freeBytes: freeBytes, capacityBytes: capacityBytes, at: now)
+        saveHistory(at: now)
+        onChange?()
+    }
+
     /// Where free space is heading, in words: "Full in ~41 days · using 3.5 GB a day".
     var forecastPhrase: String {
         switch outlook {

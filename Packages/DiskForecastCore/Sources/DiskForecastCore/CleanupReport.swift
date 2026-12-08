@@ -22,6 +22,12 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
     public var cursor: String?
     /// Candidate IDs to fetch, whatever the other filters say.
     public var candidates: [String]?
+    /// Only entries known to be at least this many days old, like old screenshots. Entries whose
+    /// age isn't recorded are left out.
+    public var olderThanDays: Int?
+    /// Group build and dependency folders by repository, checkout, and workspace instead, paged by
+    /// repository. Nil from commands older than this field.
+    public var byRepository: Bool?
     /// Plan a selection that reaches this free space, from what the other filters match. The answer
     /// is a summary with a `plan`. Nil from commands older than this field.
     public var target: CLIFreeSpaceTarget?
@@ -29,7 +35,8 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
     public init(
         summaryOnly: Bool? = nil, groups: [String]? = nil, items: [String]? = nil, pathPrefix: String? = nil,
         minBytes: Int64? = nil, eligibleOnly: Bool? = nil, limit: Int? = nil, cursor: String? = nil,
-        candidates: [String]? = nil, target: CLIFreeSpaceTarget? = nil
+        candidates: [String]? = nil, olderThanDays: Int? = nil, byRepository: Bool? = nil,
+        target: CLIFreeSpaceTarget? = nil
     ) {
         self.summaryOnly = summaryOnly
         self.groups = groups
@@ -40,17 +47,19 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
         self.limit = limit
         self.cursor = cursor
         self.candidates = candidates
+        self.olderThanDays = olderThanDays
+        self.byRepository = byRepository
         self.target = target
     }
 }
 
 extension CLICleanupQuery {
     /// `diskforecast cleanup` options that take nothing.
-    public static let switches: Set<String> = ["--summary", "--eligible"]
+    public static let switches: Set<String> = ["--summary", "--eligible", "--by-repository"]
     /// `diskforecast cleanup` options that take a value. All but --path, --min-size, --limit, and
     /// --cursor can be given more than once, or take a comma-separated list.
     public static let valueOptions = Set([
-        "--group", "--id", "--path", "--min-size", "--limit", "--cursor", "--candidate"
+        "--group", "--id", "--path", "--min-size", "--limit", "--cursor", "--candidate", "--older-than"
     ]).union(CLIFreeSpaceTarget.options)
 
     /// The query the options ask for, or nil when none was given, for the full list as before.
@@ -64,6 +73,7 @@ extension CLICleanupQuery {
             pathPrefix: options["--path"]?.last, eligibleOnly: options["--eligible"] != nil ? true : nil,
             cursor: options["--cursor"]?.last, candidates: list("--candidate")
         )
+        byRepository = options["--by-repository"] != nil ? true : nil
         for name in groups ?? [] { _ = try CLICleanupReport.group(named: name) }
         target = try CLIFreeSpaceTarget(options: options)
         if let size = options["--min-size"]?.last {
@@ -77,6 +87,13 @@ extension CLICleanupQuery {
                 throw CLIUsageError("--limit needs a number from 1 to \(CLICleanupReport.maxLimit), like --limit 20.")
             }
             self.limit = number
+        }
+        if let age = options["--older-than"]?.last {
+            let digits = age.hasSuffix("d") ? String(age.dropLast()) : age
+            guard let days = Int(digits), days >= 1 else {
+                throw CLIUsageError("--older-than needs a number of days, like --older-than 30d.")
+            }
+            olderThanDays = days
         }
     }
 }
@@ -113,6 +130,9 @@ public struct CLICleanupReport: Codable, Equatable, Sendable {
     public var nextCursor: String?
     /// Candidate IDs asked for that aren't on the list now.
     public var missing: [String]?
+    /// `--by-repository`: build and dependency folders by repository, paged by repository instead
+    /// of candidates. Nil otherwise, and from apps older than this field.
+    public var repositories: CLIRepositoryReport?
     /// `--target`: the selection that reaches it. Nil without a target, and from older apps.
     public var plan: CLITargetPlan?
 }
@@ -156,6 +176,8 @@ public struct CLICleanupCandidate: Codable, Equatable, Sendable {
     public var bytes: Int64
     public var detail: String?
     public var pullRequest: String?
+    /// When it was made or last changed, for entries whose age is part of why they're listed.
+    public var date: Date?
     /// Whether `diskforecast trash` could move it now.
     public var eligible: Bool
     /// Why not, when it isn't.
@@ -213,7 +235,7 @@ extension CLICleanupReport {
             self.missing = missing.isEmpty ? nil : missing
             candidates = matches.map { Self.candidate($0.0, $0.1, inUse: inUse) }
         } else {
-            matches = try Self.filter(all, by: query, home: home, inUse: inUse)
+            matches = try Self.filter(all, by: query, home: home, now: now, inUse: inUse)
             if query.summaryOnly == true || query.target != nil {
                 omitted = matches.count
             } else {
@@ -277,7 +299,7 @@ extension CLICleanupReport {
 
     /// Largest first, then by path and item, so pages are the same every time for one snapshot.
     static func filter(
-        _ all: [(CleanupItem, CleanupEntry)], by query: CLICleanupQuery, home: String,
+        _ all: [(CleanupItem, CleanupEntry)], by query: CLICleanupQuery, home: String, now: Date = Date(),
         inUse: (CleanupEntry) -> String?
     ) throws(CLIUsageError) -> [(CleanupItem, CleanupEntry)] {
         var groups: Set<CleanupGroup>?
@@ -292,6 +314,10 @@ extension CLICleanupReport {
                 return false
             }
             if let minBytes = query.minBytes, entry.bytes < minBytes { return false }
+            if let days = query.olderThanDays {
+                let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+                guard let date = entry.date, date <= cutoff else { return false }
+            }
             if query.eligibleOnly == true, ineligibility(item, entry, inUse: inUse) != nil { return false }
             return true
         }
@@ -344,7 +370,7 @@ extension CLICleanupReport {
         return CLICleanupCandidate(
             id: candidateID(item: item.id, path: entry.path), item: item.id, group: item.group.rawValue,
             path: entry.path, bytes: entry.bytes, detail: entry.detail, pullRequest: entry.pullRequest?.rawValue,
-            eligible: reason == nil, reason: reason
+            date: entry.date, eligible: reason == nil, reason: reason
         )
     }
 

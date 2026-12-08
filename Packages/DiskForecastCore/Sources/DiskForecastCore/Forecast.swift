@@ -8,26 +8,17 @@ public enum Forecast {
     static let noiseBytesPerDay = 100_000_000.0
 
     /// How much free space changes on a typical day lately: the median of the day-to-day changes
-    /// over the last two weeks, so one big download or cleanup doesn't set the trend. Negative
-    /// means the disk is filling. Nil without enough history.
+    /// over the last two weeks, so one big download or cleanup doesn't set the trend. Space a cleanup
+    /// measurably recovered (`UsageSample.recoveredBytes`) is left out of its day's change: it's
+    /// one-time space, not the disk filling more slowly. Negative means the disk is filling. Nil
+    /// without enough history.
     public static func bytesPerDay(
         history: UsageHistory,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Double? {
-        guard let start = calendar.date(byAdding: .day, value: -windowDays, to: calendar.startOfDay(for: now)) else {
-            return nil
-        }
-        let recent = history.samples.filter { $0.day >= start }
-        guard recent.count >= minimumDays else { return nil }
-        let rates = zip(recent, recent.dropFirst()).compactMap { earlier, later -> Double? in
-            let days = later.day.timeIntervalSince(earlier.day) / 86_400
-            guard days > 0 else { return nil }
-            return Double(later.freeBytes - earlier.freeBytes) / days
-        }.sorted()
-        guard !rates.isEmpty else { return nil }
-        let middle = rates.count / 2
-        return rates.count.isMultiple(of: 2) ? (rates[middle - 1] + rates[middle]) / 2 : rates[middle]
+        guard let intervals = intervals(history: history, now: now, calendar: calendar) else { return nil }
+        return median(intervals.map(\.bytesPerDay))
     }
 
     /// Days until free space reaches zero at the recent pace. Nil without enough history, or

@@ -48,9 +48,10 @@ final class SystemDataModel {
             async let temp = tempRow()
             async let swap = swapRow()
             async let toolCaches = toolCachesRow()
+            async let prismaDev = prismaDevRow()
             disk.refresh()
             let loaded = await [
-                purgeableRow(), snapshots, swap, spotlight, temp, simulators, models, docker, toolCaches
+                purgeableRow(), snapshots, swap, spotlight, temp, simulators, models, docker, toolCaches, prismaDev
             ]
             rows = loaded.compactMap { $0 }
             isLoading = false
@@ -165,54 +166,6 @@ final class SystemDataModel {
                 + "under Safe to clear.",
             bytes: result.tree.totalSize
         )
-    }
-
-    private func simulatorsRow() async -> SystemDataRow? {
-        guard let developer = await Tools.developerDirectory() else { return nil }
-        let environment = ["DEVELOPER_DIR": developer]
-        let xcrun = "/usr/bin/xcrun"
-        async let devicesOutput = Shell.run(xcrun, ["simctl", "list", "-j", "devices"], environment: environment)
-        async let runtimesOutput = Shell.run(xcrun, ["simctl", "runtime", "list", "-j"], environment: environment)
-        let devices = Simulators.parseDevices(Data(await devicesOutput.text.utf8))
-        let runtimes = Simulators.parseRuntimes(Data(await runtimesOutput.text.utf8))
-        guard !devices.isEmpty || !runtimes.isEmpty else { return nil }
-
-        let deviceBytes = devices.reduce(0) { $0 + $1.dataBytes }
-        var row = SystemDataRow(
-            id: "simulators", title: "Simulators",
-            explanation: "iOS and other simulator runtimes, plus each simulator's apps and data. Xcode downloads a "
-                + "runtime again from Settings › Components when you need it.",
-            bytes: deviceBytes + runtimes.reduce(0) { $0 + $1.bytes }
-        )
-        row.details = runtimes.map { "\($0.title) runtime: \(Bytes.format($0.bytes))" }
-            + ["\(devices.count) simulators: \(Bytes.format(deviceBytes))"]
-        let unavailable = devices.filter { !$0.isAvailable }
-        if !unavailable.isEmpty {
-            row.fixes.append(SystemDataFix(
-                title: "Delete \(unavailable.count) unavailable simulators",
-                confirmation: "Deletes simulators whose runtime is no longer installed. They can't run anyway.",
-                command: "xcrun simctl delete unavailable"
-            ) {
-                await Shell.run(
-                    "/usr/bin/xcrun", ["simctl", "delete", "unavailable"], environment: environment,
-                    timeout: Shell.fixTimeout
-                )
-            })
-        }
-        for runtime in runtimes where runtime.isDeletable {
-            row.fixes.append(SystemDataFix(
-                title: "Delete \(runtime.title) (\(Bytes.format(runtime.bytes)))",
-                confirmation: "Deletes the \(runtime.title) simulator runtime. Simulators that use it stop working "
-                    + "until you download it again in Xcode.",
-                command: "xcrun simctl runtime delete \(runtime.identifier)"
-            ) {
-                await Shell.run(
-                    "/usr/bin/xcrun", ["simctl", "runtime", "delete", runtime.identifier], environment: environment,
-                    timeout: Shell.fixTimeout
-                )
-            })
-        }
-        return row
     }
 
     private func appleModelsRow() async -> SystemDataRow? {

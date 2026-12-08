@@ -9,6 +9,8 @@ struct CleanupView: View {
     @State private var selection: Set<String> = []
     @State private var seenItems: Set<String> = []
     @State private var copiedPrompt = false
+    /// What deleting the selection would give back, worked out again whenever it changes.
+    @State private var recovery: RecoveryEstimate?
 
     private var selectedEntries: [CleanupEntry] {
         scan.items.flatMap(\.entries).filter { selection.contains($0.path) }
@@ -57,6 +59,35 @@ struct CleanupView: View {
         }
         .onAppear(perform: selectNewSafeItems)
         .onChange(of: scan.items.map(\.id)) { selectNewSafeItems() }
+        .task(id: selectedPaths) { await estimateRecovery() }
+    }
+
+    /// The selection's paths with their companions, which go to the Trash with them.
+    private var selectedPaths: [String] {
+        selectedEntries.flatMap { [$0.path] + $0.companions }.sorted()
+    }
+
+    /// Reads the selection again after it settles. Shared files count only when every link is in it.
+    private func estimateRecovery() async {
+        recovery = nil
+        let paths = selectedPaths
+        guard !paths.isEmpty, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+        let task = Task.detached(priority: .utility) {
+            RecoveryWalk.estimate(
+                paths, snapshots: LocalSnapshots.current() ?? [], deadline: Date().addingTimeInterval(60),
+                isCancelled: { Task.isCancelled }
+            )
+        }
+        let estimate = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if !Task.isCancelled { recovery = estimate }
+    }
+
+    /// The estimate's parts, and what goes with the selection that's listed under another item.
+    private func recoveryHelp(_ recovery: RecoveryEstimate) -> String {
+        let listed = scan.items.flatMap(\.entries).map(\.path)
+        let carried = RecoveryEstimate.carriedAlong(selected: selectedPaths, listed: listed)
+        return (recovery.explanation + (carried.isEmpty ? [] : [CLIRecoveryEstimate.carriedNote(carried)]))
+            .joined(separator: "\n")
     }
 
     /// Scrolls to the item the menu sent someone to, then lets the same item be sent to again.
@@ -113,6 +144,11 @@ struct CleanupView: View {
     private var footer: some View {
         HStack {
             Text(selectionSummary).foregroundStyle(.secondary)
+            if let recovery, !selection.isEmpty {
+                Text("· about \(Bytes.format(recovery.recoverableBytes))\(recovery.isExact ? "" : "+") comes back")
+                    .foregroundStyle(.secondary)
+                    .help(recoveryHelp(recovery))
+            }
             Spacer()
             Button(scan.trashBytes.map { "Empty Trash (\(Bytes.format($0)))…" } ?? "Empty Trash…") {
                 TrashFlow.confirmAndEmptyTrash(scan: scan, disk: disk)
@@ -181,6 +217,9 @@ private struct CleanupItemRow: View {
                 HStack {
                     if item.action == .trash {
                         Toggle("", isOn: binding(for: entry.path)).labelsHidden()
+                    }
+                    if ScreenCapture.items.contains(item.id) {
+                        CaptureThumbnail(path: entry.path)
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.name).lineLimit(1).truncationMode(.middle)

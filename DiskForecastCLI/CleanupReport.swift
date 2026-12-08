@@ -21,7 +21,11 @@ func describe(_ report: CLICleanupReport) -> String {
     if let missing = report.missing {
         lines.append("Not on the list now: \(missing.joined(separator: ", "))")
     }
-    if report.omitted > 0 {
+    if let repositories = report.repositories {
+        lines.append("")
+        lines.append(describe(repositories))
+    }
+    if report.omitted > 0, report.repositories == nil {
         lines.append(report.nextCursor.map { "\(report.omitted) more. Next page: --cursor \($0)" }
             ?? "\(report.omitted) more not listed. Leave out --summary to list them.")
     }
