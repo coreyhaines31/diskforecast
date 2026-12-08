@@ -13,6 +13,8 @@ public struct CLIRequest: Codable, Equatable, Sendable {
         case refresh
         /// Used space reconciled from the APFS container down, with what wasn't measured.
         case usage
+        /// Look at what ~/Library/CloudStorage stores locally, from metadata only.
+        case cloudStorage = "cloud-storage"
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -88,6 +90,8 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var cleanupReport: CLICleanupReport?
     /// `usage`: used space reconciled from the APFS container down. Nil from apps older than this field.
     public var usage: CLIDiskUsage?
+    /// `cloud-storage`: what ~/Library/CloudStorage holds. Nil from apps older than this field.
+    public var cloudStorage: CLICloudStorage?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
