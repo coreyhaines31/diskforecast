@@ -67,6 +67,15 @@ extension CleanupCatalog {
                 group: .worthALook
             ) { catalog, scan in catalog.children(of: ".cache/huggingface/hub", in: scan) { $0.hasPrefix(".") } },
             CleanupRule(
+                id: "cotypist-models", title: "Cotypist models",
+                explanation: "Language models Cotypist downloaded to suggest text as you type, each listed by "
+                    + "name. Each is a download of a gigabyte or more: to get one back, choose it again in "
+                    + "Cotypist's settings and it downloads again. Disk Forecast can't tell which model Cotypist "
+                    + "has selected, so only remove ones you've switched away from; one Cotypist has open stays "
+                    + "where it is. Cotypist's settings and history aren't touched.",
+                group: .worthALook
+            ) { catalog, scan in catalog.cotypistModels(scan) },
+            CleanupRule(
                 id: "screen-recordings", title: "Screen recordings",
                 explanation: "Screen and audio history that Screenpipe or Rewind records so you can search it. "
                     + "Moving it to the Trash erases that history, so quit the app first. Lowering the app's "
@@ -79,6 +88,16 @@ extension CleanupCatalog {
                 ]
                 return apps.map { CleanupCatalog.Candidate(path: catalog.path($0.0), name: $0.1) }
             },
+            CleanupRule(
+                id: "dayflow", title: "Dayflow recordings",
+                explanation: "Screen recordings and timelapses Dayflow keeps so you can look back at your day, one "
+                    + "entry per day. Moving a day to the Trash erases the video you can watch and search back "
+                    + "through for it. Its timeline cards stay, but Dayflow's database still points at the missing "
+                    + "files, so those cards show no video. Lowering the Recordings or Timelapses limit in Dayflow's "
+                    + "Settings › Storage removes the oldest days Dayflow's own way. Today's recordings and Dayflow's "
+                    + "database, backups, and settings aren't listed.",
+                group: .worthALook
+            ) { catalog, scan in catalog.dayflowRecordings(scan) },
             CleanupRule(
                 id: "screen-studio", title: "Screen Studio projects",
                 explanation: "Each project keeps its raw screen, camera, and microphone recordings so you can "
@@ -258,7 +277,8 @@ extension CleanupCatalog {
             ) { catalog, _ in catalog.fixed(["go/pkg/mod"]) },
             CleanupRule(
                 id: "disk-images", title: "Disk images and installers",
-                explanation: "DMG, ISO, and PKG files. Once an app is installed, its installer is usually not needed.",
+                explanation: "DMG, ISO, and PKG files. Once an app is installed, its installer is usually not needed. "
+                    + "Disk images an app or tool runs from, like a virtual machine's or a simulator's, aren't listed.",
                 group: .worthALook
             ) { catalog, scan in catalog.diskImages(scan) },
             CleanupRule(
@@ -304,6 +324,16 @@ extension CleanupCatalog {
                     + "worktree remove; the branch and its commits stay.",
                 group: .worthALook
             ) { catalog, scan in catalog.worktrees(scan, finished: false) },
+            CleanupRule(
+                id: "cursor-snapshots", title: "Cursor snapshots",
+                explanation: "Copies of your projects that Cursor keeps for its Agent, by project or store, with "
+                    + "when each last changed. They aren't a cache: they can hold the checkpoints that restore "
+                    + "earlier states of an Agent chat's edits, and uploads Cursor hasn't finished. What removing "
+                    + "one loses isn't known for sure, so Disk Forecast only explains them and doesn't move them "
+                    + "to the Trash. Cursor manages this storage itself, and its updates have added limits to it. "
+                    + "Your code, settings, sign-ins, and chats aren't here.",
+                group: .worthALook, action: .useApp(name: "Cursor", bundleID: "com.todesktop.230313mzl4w4u92")
+            ) { catalog, scan in catalog.cursorSnapshots(scan) },
             CleanupRule(
                 id: "orphaned-workspaces", title: "Editor data for deleted projects",
                 explanation: "What VS Code, Cursor, and similar editors saved about projects that are no longer on "
