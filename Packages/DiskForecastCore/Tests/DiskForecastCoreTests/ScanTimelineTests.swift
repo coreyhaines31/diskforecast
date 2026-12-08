@@ -75,6 +75,28 @@ struct ScanTimelineTests {
         #expect(refill.appOwnedBytes == 0 && refill.unknownBytes == -28 * gigabyte)
     }
 
+    @Test func recordsAMeasuredStepAsAnAppOwnedCleanup() {
+        var timeline = ScanTimeline()
+        scan(&timeline, free: 20 * gigabyte, cache: 30 * gigabyte, at: at(0))
+        let moved = CLIReclaimStep(
+            phase: .trash, estimatedBytes: 10 * gigabyte, trashedBytes: 10 * gigabyte, freeBytesBefore: 20 * gigabyte,
+            freeBytesAfter: 20 * gigabyte, measuredBefore: at(1), measuredAfter: at(1)
+        )
+        let purged = CLIReclaimStep(
+            phase: .purge, estimatedBytes: 10 * gigabyte, removedBytes: 10 * gigabyte, freeBytesBefore: 20 * gigabyte,
+            freeBytesAfter: 29 * gigabyte, measuredBefore: at(2), measuredAfter: at(2.1)
+        )
+        timeline.recordCleanup(moved, source: "cli", batch: "b1", items: 2, calendar: calendar)
+        timeline.recordCleanup(purged, source: "cli", batch: "b1", items: 2, calendar: calendar)
+        scan(&timeline, free: 29 * gigabyte, cache: 20 * gigabyte, at: at(3))
+        let cleanups = timeline.events.compactMap(\.cleanup)
+        #expect(cleanups.map(\.action) == [.trash, .purge])
+        #expect(cleanups.map(\.measuredFreedBytes) == [nil, 9 * gigabyte])
+        #expect(timeline.events[2].measuredAt == at(2.1) && timeline.events[2].freeBytes == 29 * gigabyte)
+        let split = timeline.attribution(from: timeline.events[0], to: timeline.events[3])
+        #expect(split.appOwnedBytes == 9 * gigabyte && split.unknownBytes == 0)
+    }
+
     @Test func survivesARestart() throws {
         let file = TestFolders.make("DiskForecastTimeline").appending(path: "Timeline/timeline.json")
         let store = ScanTimelineStore(file: file)
