@@ -147,3 +147,17 @@ final class DiskStatus {
         minuteTimer?.tolerance = 10
     }
 }
+
+extension DiskStatus {
+    /// Free space after removing `expected` bytes, read again for a few seconds while macOS is still
+    /// giving it back, and whether it had settled by the last reading.
+    func freeBytesAfter(removing expected: Int64, before: Int64) async -> (bytes: Int64, settled: Bool) {
+        let (after, settled) = await FreeSpaceSettling.read(before: before, expected: expected) {
+            refresh()
+            return freeBytes
+        } pause: {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return (after, settled)
+    }
+}
