@@ -9,7 +9,8 @@ Usage:
   diskforecast status [--need <size>] [--json]
   diskforecast changes [--days 7] [--json]
   diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
-                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>] [--json]
+                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>]
+                       [--by-repository] [--json]
   diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
   diskforecast scan --cancel [--json]
   diskforecast scan <id or path>... [--json]
@@ -32,6 +33,9 @@ Commands:
             the part that matched, and one page of entries (50 by default), each with a stable
             candidate ID. --summary leaves out paths, --eligible keeps only what trash can move
             now, --cursor gets the next page, and --candidate fetches entries by ID.
+            --by-repository groups build and dependency folders by repository (as git
+            says, not by folder name), checkout or worktree, and the folder holding it,
+            with what extra checkouts repeat, paged by repository.
   scan      Measure the home folder again. --wait waits for the scan to finish. Each scan has a job
             ID: --timeout 5m waits at most that long and exits 4 if it's still going, --job <id>
             follows that scan without starting another, and --jsonl prints a JSON line as it goes.

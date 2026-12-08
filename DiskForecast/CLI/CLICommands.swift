@@ -28,7 +28,9 @@ final class CLICommands {
     }
 
     func handle(_ request: CLIRequest) async -> CLIResponse {
-        var response = await respond(to: request)
+        var response = request.action == .cleanup && request.cleanupQuery?.byRepository == true
+            ? await cleanupByRepository(request.cleanupQuery ?? CLICleanupQuery())
+            : await respond(to: request)
         if request.action != .open {
             response.freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
         }

@@ -222,7 +222,7 @@ public struct GitState: Sendable, Equatable {
         "protocol.allow=never"
     ].flatMap { ["-c", $0] }
 
-    private static func run(_ arguments: [String], in path: String) -> String? {
+    static func run(_ arguments: [String], in path: String) -> String? {
         guard let output = git(arguments, in: path), output.status == 0 else { return nil }
         return output.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
