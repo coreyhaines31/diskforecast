@@ -60,6 +60,14 @@ struct CLIArgumentsTests {
         #expect(try parse("cleanup --candidate a:1,b:2") == .send(
             CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(candidates: ["a:1", "b:2"])), json: false
         ))
+        #expect(try parse("cleanup --older-than 30d") == .send(
+            CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(olderThanDays: 30)), json: false
+        ))
+        #expect(try parse("cleanup --older-than 7") == .send(
+            CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(olderThanDays: 7)), json: false
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --older-than 0d") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --older-than old") }
         #expect(throws: CLIUsageError.self) { try parse("cleanup --limit 0") }
         #expect(throws: CLIUsageError.self) { try parse("cleanup --min-size lots") }
         #expect(throws: CLIUsageError.self) { try parse("cleanup --group all") }

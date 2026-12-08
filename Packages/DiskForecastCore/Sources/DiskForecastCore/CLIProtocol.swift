@@ -339,7 +339,7 @@ public struct CLICleanupItem: Codable, Equatable, Sendable {
         entries = item.entries.map {
             CLICleanupEntry(
                 path: $0.path, bytes: $0.bytes, detail: $0.detail, pullRequest: $0.pullRequest?.rawValue,
-                measuredAt: measuredAt[$0.path]
+                measuredAt: measuredAt[$0.path], date: $0.date
             )
         }
     }
@@ -360,6 +360,7 @@ public struct CLICleanupEntry: Codable, Equatable, Sendable {
     public var blocked: [CLIBlockedPath]?
     /// What can go without quitting anything. Only present when something in it is in use.
     public var eligibleBytes: Int64?
+    public var date: Date? // When it was made, for entries listed partly by age, like old screenshots.
 }
 
 public enum CLIProtocol {

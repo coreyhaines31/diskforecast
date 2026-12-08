@@ -87,6 +87,9 @@ public struct CleanupCatalog: Sendable {
     /// What removing each worktree of the scan being listed would lose, by path. Worked out once
     /// per list, since two rules ask.
     var worktreeStates: [String: GitState?] = [:]
+    /// The default-named screenshots and screen recordings of the scan being listed. Found once
+    /// per list, since three rules ask.
+    var screenCaptures: [ScreenCapture.Found] = []
 
     /// Entries smaller than this aren't worth listing.
     static let minimumEntryBytes: Int64 = 1_000_000
@@ -135,6 +138,7 @@ public struct CleanupCatalog: Sendable {
         for worktree in scan.worktrees {
             catalog.worktreeStates.updateValue(gitState(worktree.path), forKey: worktree.path)
         }
+        catalog.screenCaptures = findScreenCaptures(in: scan)
         return catalog.listing(scan)
     }
 
@@ -167,7 +171,8 @@ public struct CleanupCatalog: Sendable {
                 return CleanupEntry(
                     path: candidate.path, bytes: max(0, bytes), detail: candidate.detail, name: candidate.name,
                     companions: companions, pullRequest: candidate.pullRequest, original: candidate.original,
-                    rebuildable: candidate.rebuildable, finishedWorktree: candidate.finishedWorktree
+                    rebuildable: candidate.rebuildable, finishedWorktree: candidate.finishedWorktree,
+                    date: candidate.date
                 )
             }
             .filter { $0.bytes >= rule.minimumBytes }
@@ -199,6 +204,8 @@ public struct CleanupCatalog: Sendable {
         var finishedWorktree = false
         /// What removing it frees, when that isn't its size in the scan.
         var bytes: Int64?
+        /// When it was made or last changed, for age filters. Nil when not looked up.
+        var date: Date?
     }
 
     func path(_ relative: String) -> String {

@@ -310,7 +310,7 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
             Operation(name: "status", usage: "diskforecast status [--need <size>] [--json]"),
             Operation(name: "changes", usage: "diskforecast changes [--days 7] [--json]"),
             Operation(name: "cleanup", usage: "diskforecast cleanup [--summary] [--group <g>] [--id <id>] "
-                + "[--path <dir>] [--min-size <size>] [--eligible] [--limit <n>] [--cursor <c>] "
+                + "[--path <dir>] [--min-size <size>] [--older-than <days>] [--eligible] [--limit <n>] [--cursor <c>] "
                 + "[--candidate <id>] [--by-repository] [--json]"),
             Operation(name: "capabilities", usage: "diskforecast capabilities [--json]"),
             Operation(name: "usage", usage: "diskforecast usage [--outside] [--json]"),

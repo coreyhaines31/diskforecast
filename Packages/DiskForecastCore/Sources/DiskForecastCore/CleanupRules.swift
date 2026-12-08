@@ -14,7 +14,7 @@ extension CleanupCatalog {
     /// Most specific first, so a broad rule (like everything in Downloads) never lists what a
     /// specific one (like a disk image in Downloads) already explained.
     var rules: [CleanupRule] {
-        [
+        var all: [CleanupRule] = [
             CleanupRule(
                 id: "stale-builds", title: "Build folders in old projects",
                 explanation: "node_modules, build, and package folders in projects you haven't changed in "
@@ -378,12 +378,14 @@ extension CleanupCatalog {
                     + "size is what removing it frees. Copies that share their storage, as copies Finder makes "
                     + "on the same disk do, cost nothing and aren't listed.",
                 group: .worthALook, minimumBytes: CleanupCatalog.minimumDuplicateBytes
-            ) { catalog, scan in catalog.duplicateFolders(scan) },
-            CleanupRule(
-                id: "downloads", title: "Big downloads",
-                explanation: "Large files and folders in Downloads. Most were needed once.",
-                group: .worthALook, minimumBytes: CleanupCatalog.minimumDownloadBytes
-            ) { catalog, scan in catalog.downloads(scan) }
+            ) { catalog, scan in catalog.duplicateFolders(scan) }
         ]
+        all += screenCaptureRules
+        all.append(CleanupRule(
+            id: "downloads", title: "Big downloads",
+            explanation: "Large files and folders in Downloads. Most were needed once.",
+            group: .worthALook, minimumBytes: CleanupCatalog.minimumDownloadBytes
+        ) { catalog, scan in catalog.downloads(scan) })
+        return all
     }
 }
