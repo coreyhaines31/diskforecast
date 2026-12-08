@@ -374,7 +374,7 @@ extension CLICommands {
         ).gained
         trashed.freeBytesBefore = reclaim.freeBytesBefore
         trashed.freeBytesAfter = reclaim.freeBytesAfter
-        trashed.reclaim = reclaim
+        trashed.reclaim = recordCleanup(reclaim, batch: batch?.id, items: report.moved.count)
         trashed.diskFull = report.diskFull ? true : nil
         return CLIResponse(notes: notes, trash: trashed)
     }

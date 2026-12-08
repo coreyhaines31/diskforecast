@@ -46,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         openSettings: { self.settingsWindow.showMaintenance() })
     }
 
+    /// Timestamped scans and cleanups from within each day, beside the daily snapshots.
+    static var timeline: ScanTimelineStore {
+        ScanTimelineStore(file: supportFolder.appending(path: "Timeline/timeline.json"))
+    }
+
     static var supportFolder: URL {
         #if DEBUG
         if DemoMode.isOn { return DemoMode.supportFolder }
@@ -187,6 +192,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             at: Date(), unmeasured: unmeasured
         )
         try? snapshots.save(snapshot)
+        let finished = Date()
+        Self.timeline.update {
+            $0.recordScan(
+                snapshot, startedAt: finished.addingTimeInterval(-result.duration), finishedAt: finished,
+                measuredAt: snapshot.measuredAt ?? finished, complete: result.stalledPaths.isEmpty
+            )
+        }
         Task {
             var updated = snapshot
             let swap = await Shell.run("/usr/sbin/sysctl", ["vm.swapusage"])

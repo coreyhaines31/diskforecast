@@ -43,6 +43,7 @@ extension CLICommands {
         )
         let freed = FreedSpace(estimate: report.movedBytes, before: before, after: after)
         disk.recordRecovered(reclaim.recoveredBytes)
+        recordCleanup(reclaim, batch: id, items: report.moved.count)
         var result = preview
         result.confirmed = true
         result.deletedBytes = report.movedBytes

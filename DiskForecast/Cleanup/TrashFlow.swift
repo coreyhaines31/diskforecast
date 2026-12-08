@@ -75,6 +75,9 @@ enum TrashFlow {
             )
             disk.recordRecovered(reclaim.recoveredBytes)
             scan.activity = nil
+            if !report.moved.isEmpty {
+                AppDelegate.timeline.update { $0.recordCleanup(reclaim, source: "app", items: report.moved.count) }
+            }
             showResult(report, reclaim: reclaim, of: entries, scan: scan, disk: disk)
         }
     }
@@ -318,7 +321,14 @@ extension TrashFlow {
                 )
             }
             disk.recordRecovered(reclaim?.recoveredBytes ?? 0)
-            if report?.moved.isEmpty == false { onEmptied?(held ?? freed.gained) }
+            if let report, !report.moved.isEmpty {
+                onEmptied?(held ?? freed.gained)
+                if let reclaim {
+                    AppDelegate.timeline.update {
+                        $0.recordCleanup(reclaim, source: "app", items: report.moved.count)
+                    }
+                }
+            }
             let done = NSAlert()
             done.messageText = report?.moved.isEmpty == false ? "Emptied the Trash" : "The Trash wasn't emptied"
             var details = freed.gained > 0 || freed.fellShort ? [freed.summary] : []
