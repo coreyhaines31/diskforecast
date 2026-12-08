@@ -140,7 +140,7 @@ final class CLICommands {
         return ActiveUse.check(entries, openFiles: .current(), home: scan.home) { result?.allocatedSize(of: $0) }
     }
 
-    private func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
+    func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
         guard let result = scan.result else { return notScannedYet() }
         let entries: [CleanupEntry]
         let selections: [BuildSelection]
@@ -242,16 +242,6 @@ final class CLICommands {
 
 // Answering cleanup, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
-    /// `trash`, with what deleting the selection would give back when a preview asks for it.
-    private func trashWithEstimate(_ request: CLIRequest) async -> CLIResponse {
-        var response = await trash(
-            request.targets ?? [], confirmed: request.confirmed ?? false, inactiveOnly: request.inactiveOnly ?? false
-        )
-        if request.estimateRecovery == true, request.confirmed != true, let preview = response.trash {
-            response.trash?.recovery = await recovery(for: preview.paths)
-        }
-        return response
-    }
 
     /// The whole cleanup list, or with a query, just the part asked for.
     private func cleanup(_ query: CLICleanupQuery?) -> CLIResponse {
