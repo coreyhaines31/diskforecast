@@ -26,21 +26,30 @@ extension CLICommands {
         defer { scan.activity = nil }
         disk.refresh()
         let before = disk.freeBytes
+        let measuredBefore = Date()
         let report = await Task.detached(priority: .userInitiated) { check.run(trashFolder: trashFolder) }.value
         let deleted = Set(report.moved)
         var remaining = batch
         remaining.items.removeAll { deleted.contains($0.trashPath) }
         if remaining.items.isEmpty { batches.remove(id) } else { try? batches.save(remaining) }
-        disk.refresh()
-        scan.measureTrash()
-        let freed = FreedSpace(estimate: report.movedBytes, before: before, after: disk.freeBytes)
+        let (after, settled) = await disk.freeBytesAfter(removing: report.movedBytes, before: before)
+        let measuredAfter = Date()
+        let pending = await scan.measureTrashNow()
+        let reclaim = CLIReclaimStep(
+            phase: .purge, estimatedBytes: check.estimatedBytes,
+            blockedBytes: max(0, check.estimatedBytes - report.movedBytes), removedBytes: report.movedBytes,
+            freeBytesBefore: before, freeBytesAfter: after, measuredBefore: measuredBefore,
+            measuredAfter: measuredAfter, pendingTrashBytes: pending, settled: settled
+        )
+        let freed = FreedSpace(estimate: report.movedBytes, before: before, after: after)
         var result = preview
         result.confirmed = true
         result.deletedBytes = report.movedBytes
         result.measuredFreedBytes = freed.gained
         result.freeBytesBefore = before
-        result.freeBytesAfter = disk.freeBytes
+        result.freeBytesAfter = after
         result.failed = report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }
+        result.reclaim = reclaim
         return CLIResponse(notes: freed.fellShort ? [freed.summary] : [], purge: result)
     }
 }
