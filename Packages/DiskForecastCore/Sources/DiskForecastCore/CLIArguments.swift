@@ -96,6 +96,10 @@ public enum CLIArguments {
             try options.parse(allowing: ["--outside"])
             try options.noPositionals()
             return .send(CLIRequest(action: .usage, outside: options.outside ? true : nil), json: options.json)
+        case "cloud-storage":
+            try options.parse()
+            try options.noPositionals()
+            return .send(CLIRequest(action: .cloudStorage), json: options.json)
         default:
             throw CLIUsageError("Unknown command: \(name)")
         }

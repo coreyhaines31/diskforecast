@@ -73,6 +73,7 @@ enum TrashFlow {
                 run: report, of: entries, freeBefore: (before, measuredBefore), freeAfter: (after, measuredAfter),
                 pendingTrashBytes: await scan.measureTrashNow(), settled: settled
             )
+            disk.recordRecovered(reclaim.recoveredBytes)
             scan.activity = nil
             if !report.moved.isEmpty {
                 AppDelegate.timeline.update { $0.recordCleanup(reclaim, source: "app", items: report.moved.count) }
@@ -319,6 +320,7 @@ extension TrashFlow {
                     settled: settled
                 )
             }
+            disk.recordRecovered(reclaim?.recoveredBytes ?? 0)
             if let report, !report.moved.isEmpty {
                 onEmptied?(held ?? freed.gained)
                 if let reclaim {

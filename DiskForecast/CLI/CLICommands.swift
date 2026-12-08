@@ -28,7 +28,9 @@ final class CLICommands {
     }
 
     func handle(_ request: CLIRequest) async -> CLIResponse {
-        var response = await respond(to: request)
+        var response = request.action == .cleanup && request.cleanupQuery?.byRepository == true
+            ? await cleanupByRepository(request.cleanupQuery ?? CLICleanupQuery())
+            : await respond(to: request)
         if request.action != .open {
             response.freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
         }
@@ -55,7 +57,7 @@ final class CLICommands {
         case .open:
             request.window.map(open)
             return CLIResponse()
-        case .capabilities, .reclaim, .usage:
+        case .capabilities, .reclaim, .usage, .cloudStorage:
             return await maintenance(request)
         case .cancelScan, .refresh:
             return await rescan(request)
@@ -96,13 +98,15 @@ final class CLICommands {
         case .cleared: outlook = "cleared"
         case .swinging: outlook = "swinging"
         }
-        return CLIStatus(
+        var status = CLIStatus(
             freeBytes: disk.freeBytes, capacityBytes: disk.capacityBytes, purgeableBytes: disk.purgeableBytes,
             outlook: outlook, forecast: disk.forecastPhrase, daysUntilFull: daysUntilFull, bytesPerDay: bytesPerDay,
             lowOnSpace: disk.lowSpaceWarning != nil, scanning: scan.isScanning, lastScan: scan.finishedAt,
             fullDiskAccess: FullDiskAccess.isGranted, safeToClearBytes: scan.safeToClearBytes,
             lowestFreeBytesToday: disk.history.lowestFreeBytes(on: Date()), trashBytes: scan.trashBytes
         )
+        status.forecastEvidence = disk.forecastEvidence.map(CLIForecastEvidence.init)
+        return status
     }
 
     private func changes(days: Int) -> CLIResponse {
@@ -383,9 +387,10 @@ extension CLICommands {
 
 // Capabilities and reclaim, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
-    /// `capabilities`, `reclaim`, and `usage`.
+    /// `capabilities`, `reclaim`, `usage`, and `cloud-storage`.
     private func maintenance(_ request: CLIRequest) async -> CLIResponse {
         if request.action == .usage { return await usage(outside: request.outside ?? false) }
+        if request.action == .cloudStorage { return await cloudStorage() }
         guard request.action == .reclaim else {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             var response = CLIResponse()

@@ -42,6 +42,7 @@ extension CLICommands {
             measuredAfter: measuredAfter, pendingTrashBytes: pending, settled: settled
         )
         let freed = FreedSpace(estimate: report.movedBytes, before: before, after: after)
+        disk.recordRecovered(reclaim.recoveredBytes)
         if !report.moved.isEmpty {
             AppDelegate.timeline.update {
                 $0.recordCleanup(reclaim, source: "cli", batch: id, items: report.moved.count)

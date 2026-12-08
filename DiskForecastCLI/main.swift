@@ -9,7 +9,8 @@ Usage:
   diskforecast status [--need <size>] [--json]
   diskforecast changes [--days 7] [--json]
   diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
-                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>] [--json]
+                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>]
+                       [--by-repository] [--json]
   diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
   diskforecast scan --cancel [--json]
   diskforecast scan <id or path>... [--json]
@@ -19,6 +20,7 @@ Usage:
   diskforecast reclaim <id> [--yes] [--json]
   diskforecast capabilities [--json]
   diskforecast usage [--outside] [--json]
+  diskforecast cloud-storage [--json]
   diskforecast open forecast|cleanup|system-data|settings
 
 Commands:
@@ -31,6 +33,9 @@ Commands:
             the part that matched, and one page of entries (50 by default), each with a stable
             candidate ID. --summary leaves out paths, --eligible keeps only what trash can move
             now, --cursor gets the next page, and --candidate fetches entries by ID.
+            --by-repository groups build and dependency folders by repository (as git
+            says, not by folder name), checkout or worktree, and the folder holding it,
+            with what extra checkouts repeat, paged by repository.
   scan      Measure the home folder again. --wait waits for the scan to finish. Each scan has a job
             ID: --timeout 5m waits at most that long and exits 4 if it's still going, --job <id>
             follows that scan without starting another, and --jsonl prints a JSON line as it goes.
@@ -56,6 +61,9 @@ Commands:
             volumes, what was measured, and what's left unexplained, with what wasn't measured and
             why. --outside also measures /Library, Homebrew, and other places outside the home
             folder, which can take a few minutes. It only reads, and never asks for administrator access.
+  cloud-storage What ~/Library/CloudStorage holds, which scans skip: which folders a provider manages,
+            and what the rest store on this Mac, by app or project type. Reads only sizes and flags, so
+            nothing online-only is downloaded, and never moves anything here.
   open      Show one of Disk Forecast's windows.
 
 Exit status:
@@ -89,8 +97,9 @@ func send(_ request: CLIRequest) -> CLIResponse? {
     // Moving many things to the Trash can take a while, and comparing a copy of a big folder with its
     // original longer; a stuck app still can't hold this up forever.
     let trashing = (request.action == .trash || request.action == .purge) && request.confirmed == true
-    // Measuring outside the home folder reads a lot of the disk too.
+    // Measuring outside the home folder, or walking a big archive in cloud storage, reads a lot too.
     let slow = trashing || (request.action == .usage && request.outside == true)
+        || request.action == .cloudStorage
     var timeout = timeval(tv_sec: slow ? 1_800 : 60, tv_usec: 0)
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
@@ -170,6 +179,7 @@ func describe(_ status: CLIStatus) -> String {
     var lines = status.lowOnSpace ? ["Low on space."] : []
     lines.append(status.freeSpaceLine)
     lines.append(status.forecast)
+    lines += status.forecastEvidence?.notes ?? []
     if let low = status.notableLowToday {
         lines.append("Low today: \(Bytes.format(low)).")
     }
@@ -343,6 +353,7 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let undo = response.undo { sections.append(describe(undo)) }
     sections += [response.purge.map(describe)].compactMap { $0 }
     sections += [response.usage.map(describe)].compactMap { $0 }
+    sections += [response.cloudStorage.map(describe)].compactMap { $0 }
     sections += maintenanceSections(response)
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
     return succeeded
