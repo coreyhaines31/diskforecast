@@ -273,7 +273,7 @@ extension CLICommands {
             request.targets ?? [], confirmed: request.confirmed ?? false, inactiveOnly: request.inactiveOnly ?? false
         )
         if request.estimateRecovery == true, request.confirmed != true, let preview = response.trash {
-            response.trash?.recovery = await Self.recovery(for: preview.paths)
+            response.trash?.recovery = await recovery(for: preview.paths)
         }
         return response
     }

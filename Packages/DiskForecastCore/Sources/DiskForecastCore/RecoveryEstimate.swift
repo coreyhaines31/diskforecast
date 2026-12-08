@@ -91,6 +91,17 @@ public struct RecoveryEstimate: Sendable, Equatable {
         }
     }
 
+    /// Entries the cleanup list shows on their own that sit inside a selected folder, so they go
+    /// with it even though the folder's listed size leaves them out. Why an estimate can be larger
+    /// than the listed size of the selection.
+    public static func carriedAlong(selected: [String], listed: [String]) -> [String] {
+        let chosen = Set(selected)
+        return listed.filter { path in
+            !chosen.contains(path) && chosen.contains { path.hasPrefix($0 == "/" ? "/" : $0 + "/") }
+        }
+        .sorted()
+    }
+
     /// Plain sentences for each part that isn't zero, for the command and the Cleanup window.
     public var explanation: [String] {
         var lines = ["About \(Bytes.format(recoverableBytes)) comes back once it's deleted from the Trash"

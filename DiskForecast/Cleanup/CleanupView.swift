@@ -82,6 +82,14 @@ struct CleanupView: View {
         if !Task.isCancelled { recovery = estimate }
     }
 
+    /// The estimate's parts, and what goes with the selection that's listed under another item.
+    private func recoveryHelp(_ recovery: RecoveryEstimate) -> String {
+        let listed = scan.items.flatMap(\.entries).map(\.path)
+        let carried = RecoveryEstimate.carriedAlong(selected: selectedPaths, listed: listed)
+        return (recovery.explanation + (carried.isEmpty ? [] : [CLIRecoveryEstimate.carriedNote(carried)]))
+            .joined(separator: "\n")
+    }
+
     /// Scrolls to the item the menu sent someone to, then lets the same item be sent to again.
     private func reveal(_ id: String?, with proxy: ScrollViewProxy) {
         guard let id else { return }
@@ -139,7 +147,7 @@ struct CleanupView: View {
             if let recovery, !selection.isEmpty {
                 Text("· about \(Bytes.format(recovery.recoverableBytes))\(recovery.isExact ? "" : "+") comes back")
                     .foregroundStyle(.secondary)
-                    .help(recovery.explanation.joined(separator: "\n"))
+                    .help(recoveryHelp(recovery))
             }
             Spacer()
             Button(scan.trashBytes.map { "Empty Trash (\(Bytes.format($0)))…" } ?? "Empty Trash…") {

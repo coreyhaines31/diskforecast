@@ -94,6 +94,19 @@ struct RecoveryEstimateTests {
         #expect(RecoveryEstimate.outermost(["/a/b", "/a", "/a/", "/ab"]) == ["/a", "/ab"])
     }
 
+    @Test func entriesListedElsewhereInsideTheSelectionAreNamed() {
+        // Like a Homebrew download listed under Disk images while the Homebrew cache is selected.
+        let listed = ["/c/Homebrew", "/c/Homebrew/downloads/chrome.dmg", "/c/HomebrewX/a", "/c/pip"]
+        #expect(RecoveryEstimate.carriedAlong(selected: ["/c/Homebrew", "/c/pip"], listed: listed)
+            == ["/c/Homebrew/downloads/chrome.dmg"])
+        // Selected too, so it isn't carried along: the walk reads it once either way.
+        #expect(RecoveryEstimate.carriedAlong(
+            selected: ["/c/Homebrew", "/c/Homebrew/downloads/chrome.dmg"], listed: listed
+        ).isEmpty)
+        let estimate = CLIRecoveryEstimate(RecoveryEstimate(), snapshotsChecked: true, carriedAlong: [listed[1]])
+        #expect(estimate.explanation.last?.contains("chrome.dmg") == true)
+    }
+
     @Test func aMissingPathIsNotCountedAndSaysSo() {
         let estimate = RecoveryWalk.estimate([path("gone")])
         #expect(estimate.recoverableBytes == 0)
