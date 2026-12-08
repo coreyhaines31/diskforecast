@@ -46,10 +46,7 @@ final class CLICommands {
         case .scan:
             return startScan()
         case .trash:
-            return await trash(
-                request.targets ?? [], confirmed: request.confirmed ?? false,
-                inactiveOnly: request.inactiveOnly ?? false
-            )
+            return await trashWithEstimate(request)
         case .undo:
             return undo()
         case .open:
@@ -270,6 +267,17 @@ final class CLICommands {
 
 // Answering cleanup, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
+    /// `trash`, with what deleting the selection would give back when a preview asks for it.
+    private func trashWithEstimate(_ request: CLIRequest) async -> CLIResponse {
+        var response = await trash(
+            request.targets ?? [], confirmed: request.confirmed ?? false, inactiveOnly: request.inactiveOnly ?? false
+        )
+        if request.estimateRecovery == true, request.confirmed != true, let preview = response.trash {
+            response.trash?.recovery = await Self.recovery(for: preview.paths)
+        }
+        return response
+    }
+
     /// The whole cleanup list, or with a query, just the part asked for.
     private func cleanup(_ query: CLICleanupQuery?) -> CLIResponse {
         guard scan.result != nil else { return notScannedYet() }

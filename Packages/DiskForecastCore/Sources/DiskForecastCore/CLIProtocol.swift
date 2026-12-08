@@ -34,6 +34,7 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var batch: String?
     /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
     public var cleanupQuery: CLICleanupQuery?
+    public var estimateRecovery: Bool? // `trash` preview: add a CLIRecoveryEstimate (shared files counted apart).
 
     public init(
         action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,

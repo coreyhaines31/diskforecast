@@ -29,6 +29,9 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
     public var inactiveOnly: Bool?
     /// Parts picked inside listed build folders, each beside its folder's full size. Nil when none were.
     public var selections: [CLISelection]?
+    /// What deleting this selection would give back, beside `bytes`, which is what the cleanup list
+    /// attributes to it. Only on a preview asked for with --estimate-recovery.
+    public var recovery: CLIRecoveryEstimate?
 
     public init(
         confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = [], batch: String? = nil,
