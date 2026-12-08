@@ -115,15 +115,30 @@ extension CLIRepositoryReport {
     }
 
     private static func workspaces(_ repositories: [DependencyGroups.Repository], limit: Int) -> [CLIWorkspaceTotals] {
-        let pairs = repositories.flatMap { repository in repository.checkouts.map { (repository.key, $0) } }
-        return Dictionary(grouping: pairs) { $0.1.workspace }.map { path, members in
+        struct Found {
+            var checkouts = 0
+            var repositories: Set<String> = []
+            var bytes: Int64 = 0
+        }
+        var byWorkspace: [String: Found] = [:]
+        for repository in repositories {
+            for checkout in repository.checkouts {
+                var totals = byWorkspace[checkout.workspace] ?? Found()
+                totals.checkouts += 1
+                totals.repositories.insert(repository.key)
+                totals.bytes += checkout.bytes
+                byWorkspace[checkout.workspace] = totals
+            }
+        }
+        let totals: [CLIWorkspaceTotals] = byWorkspace.map { path, found in
             CLIWorkspaceTotals(
-                path: path, checkouts: members.count, repositories: Set(members.map(\.0)).count,
-                bytes: members.reduce(0) { $0 + $1.1.bytes }
+                path: path, checkouts: found.checkouts, repositories: found.repositories.count, bytes: found.bytes
             )
         }
-        .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.path < $1.path }
-        .prefix(limit).map { $0 }
+        let sorted = totals.sorted { one, other in
+            one.bytes != other.bytes ? one.bytes > other.bytes : one.path < other.path
+        }
+        return Array(sorted.prefix(limit))
     }
 
     private static func group(
