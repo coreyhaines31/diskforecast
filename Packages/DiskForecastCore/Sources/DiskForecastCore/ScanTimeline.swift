@@ -61,6 +61,25 @@ public struct ScanTimeline: Codable, Sendable, Equatable {
         insert(event)
     }
 
+    /// Records a measured cleanup step: free space after it, at the time it was read. Only what
+    /// the step deleted counts as freed; moving to the Trash frees nothing yet.
+    public mutating func recordCleanup(
+        _ step: CLIReclaimStep, source: String, batch: String? = nil, items: Int, calendar: Calendar = .current
+    ) {
+        let action: TimelineCleanup.Action = switch step.phase {
+        case .trash: .trash
+        case .delete: .delete
+        case .purge: .purge
+        case .emptyTrash: .emptyTrash
+        }
+        let cleanup = TimelineCleanup(
+            source: source, action: action, batch: batch, items: items, bytes: step.trashedBytes + step.removedBytes,
+            measuredFreedBytes: step.removedBytes > 0 ? max(0, step.measuredChangeBytes) : nil,
+            freeBytesBefore: step.freeBytesBefore
+        )
+        recordCleanup(cleanup, freeBytes: step.freeBytesAfter, at: step.measuredAfter, calendar: calendar)
+    }
+
     /// Records a free-space reading only when it crosses a critical-space floor, either way,
     /// compared with the latest event. Returns whether it recorded one, so callers know to save.
     @discardableResult

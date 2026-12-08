@@ -371,6 +371,11 @@ extension CLICommands {
         trashed.freeBytesBefore = reclaim.freeBytesBefore
         trashed.freeBytesAfter = reclaim.freeBytesAfter
         trashed.reclaim = reclaim
+        if !report.moved.isEmpty {
+            AppDelegate.timeline.update {
+                $0.recordCleanup(reclaim, source: "cli", batch: batch?.id, items: report.moved.count)
+            }
+        }
         trashed.diskFull = report.diskFull ? true : nil
         return CLIResponse(notes: notes, trash: trashed)
     }
