@@ -166,6 +166,24 @@ struct ForecastEvidenceTests {
         #expect(history.samples[0].lowestFreeBytes == 10 * gigabyte)
     }
 
+    @Test func onlyWhatAStepMeasurablyRemovedCountsAsRecovered() {
+        func step(_ phase: CLIReclaimStep.Phase, removed: Int64, change: Int64) -> CLIReclaimStep {
+            CLIReclaimStep(
+                phase: phase, estimatedBytes: removed, trashedBytes: phase == .trash ? 20 * gigabyte : 0,
+                removedBytes: removed, freeBytesBefore: 50 * gigabyte, freeBytesAfter: 50 * gigabyte + change,
+                measuredBefore: now, measuredAfter: now
+            )
+        }
+        // Moving to the Trash frees nothing, even when free space grew meanwhile.
+        #expect(step(.trash, removed: 0, change: 3 * gigabyte).recoveredBytes == 0)
+        // Shared storage: 30 GB deleted, 12 GB came back.
+        #expect(step(.delete, removed: 30 * gigabyte, change: 12 * gigabyte).recoveredBytes == 12 * gigabyte)
+        // macOS released more at the same time: only what was purged is credited.
+        #expect(step(.purge, removed: 10 * gigabyte, change: 25 * gigabyte).recoveredBytes == 10 * gigabyte)
+        // Other programs wrote more than the purge gave back.
+        #expect(step(.emptyTrash, removed: 5 * gigabyte, change: -2 * gigabyte).recoveredBytes == 0)
+    }
+
     @Test func historySavedBeforeRecoveredSpaceWasKeptStillLoads() throws {
         let json = #"{"samples":[{"day":"2026-12-01T08:00:00Z","freeBytes":5,"capacityBytes":10}]}"#
         let decoder = JSONDecoder()

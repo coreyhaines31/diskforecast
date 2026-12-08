@@ -163,6 +163,7 @@ func describe(_ status: CLIStatus) -> String {
     var lines = status.lowOnSpace ? ["Low on space."] : []
     lines.append(status.freeSpaceLine)
     lines.append(status.forecast)
+    lines += status.forecastEvidence?.notes ?? []
     if let low = status.notableLowToday {
         lines.append("Low today: \(Bytes.format(low)).")
     }

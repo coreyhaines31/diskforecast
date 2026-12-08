@@ -139,6 +139,15 @@ public struct UsageHistory: Codable, Sendable, Equatable {
     }
 }
 
+extension CLIReclaimStep {
+    /// What the usage history credits to this step as one-time space: the measured growth in free
+    /// space, up to what was deleted for good. A move to the Trash frees nothing, and growth beyond
+    /// what was removed came from something else, so it stays in the pace.
+    public var recoveredBytes: Int64 {
+        min(max(0, measuredChangeBytes), removedBytes)
+    }
+}
+
 private extension JSONEncoder {
     static var history: JSONEncoder {
         let encoder = JSONEncoder()

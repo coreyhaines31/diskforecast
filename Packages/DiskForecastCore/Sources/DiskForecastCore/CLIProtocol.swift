@@ -153,6 +153,7 @@ public struct CLIStatus: Codable, Equatable, Sendable {
     /// What the Trash holds, as last measured. Nil when it couldn't be read, and from apps older
     /// than this field.
     public var trashBytes: Int64?
+    public var forecastEvidence: CLIForecastEvidence?
 
     public init(
         freeBytes: Int64, capacityBytes: Int64, purgeableBytes: Int64, outlook: String, forecast: String,

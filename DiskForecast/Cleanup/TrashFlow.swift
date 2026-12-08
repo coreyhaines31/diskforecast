@@ -73,6 +73,7 @@ enum TrashFlow {
                 run: report, of: entries, freeBefore: (before, measuredBefore), freeAfter: (after, measuredAfter),
                 pendingTrashBytes: await scan.measureTrashNow(), settled: settled
             )
+            disk.recordRecovered(reclaim.recoveredBytes)
             scan.activity = nil
             showResult(report, reclaim: reclaim, of: entries, scan: scan, disk: disk)
         }
@@ -316,6 +317,7 @@ extension TrashFlow {
                     settled: settled
                 )
             }
+            disk.recordRecovered(reclaim?.recoveredBytes ?? 0)
             if report?.moved.isEmpty == false { onEmptied?(held ?? freed.gained) }
             let done = NSAlert()
             done.messageText = report?.moved.isEmpty == false ? "Emptied the Trash" : "The Trash wasn't emptied"
