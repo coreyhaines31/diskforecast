@@ -38,6 +38,7 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var batch: String?
     /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
     public var cleanupQuery: CLICleanupQuery?
+    public var estimateRecovery: Bool? // `trash` preview: add a CLIRecoveryEstimate (shared files counted apart).
     /// `usage`: also measure the big places outside the home folder. Nil from commands older than this field.
     public var outside: Bool?
 

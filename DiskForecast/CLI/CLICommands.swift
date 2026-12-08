@@ -48,10 +48,7 @@ final class CLICommands {
         case .scan:
             return startScan()
         case .trash:
-            return await trash(
-                request.targets ?? [], confirmed: request.confirmed ?? false,
-                inactiveOnly: request.inactiveOnly ?? false
-            )
+            return await trashWithEstimate(request)
         case .undo:
             return undo()
         case .open:
@@ -147,7 +144,7 @@ final class CLICommands {
         return ActiveUse.check(entries, openFiles: .current(), home: scan.home) { result?.allocatedSize(of: $0) }
     }
 
-    private func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
+    func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
         guard let result = scan.result else { return notScannedYet() }
         let entries: [CleanupEntry]
         let selections: [BuildSelection]
@@ -249,6 +246,7 @@ final class CLICommands {
 
 // Answering cleanup, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
+
     /// The whole cleanup list, or with a query, just the part asked for.
     private func cleanup(_ query: CLICleanupQuery?) -> CLIResponse {
         guard scan.result != nil else { return notScannedYet() }

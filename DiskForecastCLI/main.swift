@@ -14,7 +14,7 @@ Usage:
   diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
   diskforecast scan --cancel [--json]
   diskforecast scan <id or path>... [--json]
-  diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
+  diskforecast trash <id or path>... [--yes] [--inactive-only] [--estimate-recovery] [--json]
   diskforecast undo [--json]
   diskforecast purge <batch> [--yes] [--json]
   diskforecast reclaim <id> [--yes] [--json]
@@ -48,6 +48,9 @@ Commands:
             rest, like the npx packages no MCP server is running from. Nothing is quit.
             A path inside a listed build folder picks just that part, like
             ~/code/app/.next/server while the dev server keeps .next/dev.
+            --estimate-recovery adds what deleting the selection would give back, apart
+            from its listed size: hard-linked files count only when every link is in it,
+            and space shared with APFS clones or held by local snapshots is marked as such.
   undo      Put back everything the last trash run moved, from here or the app.
   purge     Delete one trash batch from the Trash for good, by the batch ID trash --yes
             printed. Without --yes it only shows what it would delete. Nothing else in the
