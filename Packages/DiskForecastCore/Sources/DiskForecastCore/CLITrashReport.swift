@@ -32,6 +32,14 @@ public struct CLITrashReport: Codable, Equatable, Sendable {
     /// What deleting this selection would give back, beside `bytes`, which is what the cleanup list
     /// attributes to it. Only on a preview asked for with --estimate-recovery.
     public var recovery: CLIRecoveryEstimate?
+    /// Free space read just before the first move and after the last, the same readings
+    /// `measuredFreedBytes` compares. Nil for a preview, and from apps older than these fields.
+    public var freeBytesBefore: Int64?
+    public var freeBytesAfter: Int64?
+    /// The run measured: estimate, what stayed, what moved, the signed change in free space with
+    /// when it was read, and what's now waiting in the Trash. Nil for a preview, and from apps older
+    /// than this field.
+    public var reclaim: CLIReclaimStep?
 
     public init(
         confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = [], batch: String? = nil,

@@ -12,6 +12,7 @@ func describe(_ report: CLITrashReport) -> String {
         lines.append("Would move \(Bytes.format(report.bytes)) to the Trash:")
     }
     lines += report.paths.map { "  " + shortened($0) }
+    lines += report.reclaim?.lines ?? []
     for picked in report.selections ?? [] {
         lines.append("Picked \(Bytes.format(picked.bytes)) of the \(Bytes.format(picked.withinBytes)) in "
             + shortened(picked.within))

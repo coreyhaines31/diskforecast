@@ -89,6 +89,16 @@ extension CleanupCatalog {
                 return apps.map { CleanupCatalog.Candidate(path: catalog.path($0.0), name: $0.1) }
             },
             CleanupRule(
+                id: "dayflow", title: "Dayflow recordings",
+                explanation: "Screen recordings and timelapses Dayflow keeps so you can look back at your day, one "
+                    + "entry per day. Moving a day to the Trash erases the video you can watch and search back "
+                    + "through for it. Its timeline cards stay, but Dayflow's database still points at the missing "
+                    + "files, so those cards show no video. Lowering the Recordings or Timelapses limit in Dayflow's "
+                    + "Settings › Storage removes the oldest days Dayflow's own way. Today's recordings and Dayflow's "
+                    + "database, backups, and settings aren't listed.",
+                group: .worthALook
+            ) { catalog, scan in catalog.dayflowRecordings(scan) },
+            CleanupRule(
                 id: "screen-studio", title: "Screen Studio projects",
                 explanation: "Each project keeps its raw screen, camera, and microphone recordings so you can "
                     + "edit it again. Once you've exported the video, the project is often no longer needed, "
