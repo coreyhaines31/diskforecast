@@ -55,7 +55,7 @@ final class CLICommands {
         case .open:
             request.window.map(open)
             return CLIResponse()
-        case .capabilities, .reclaim, .cloudStorage:
+        case .capabilities, .reclaim, .usage, .cloudStorage:
             return await maintenance(request)
         case .cancelScan, .refresh:
             return await rescan(request)
@@ -175,6 +175,7 @@ final class CLICommands {
         let moving = inactiveOnly ? use.inactiveEntries(of: entries) : entries
         disk.refresh()
         let before = disk.freeBytes
+        let measuredBefore = Date()
         // Comparing a copy of a folder with its original can take minutes, so it runs off the main thread.
         let report = await Task.detached(priority: .userInitiated) {
             // A picked part that was swapped or replaced by a link since it was checked stays.
@@ -186,41 +187,15 @@ final class CLICommands {
         TrashHistory.record(report, trasher: trasher)
         scan.remove(Set(report.moved))
         disk.refresh()
-        var response = trashed(report, freeBefore: before, use: use, inactiveOnly: inactiveOnly)
+        let after = disk.freeBytes
+        let measuredAfter = Date()
+        let reclaim = CLIReclaimStep(
+            run: report, of: entries, freeBefore: (before, measuredBefore), freeAfter: (after, measuredAfter),
+            pendingTrashBytes: await scan.measureTrashNow()
+        )
+        var response = trashed(report, reclaim: reclaim, use: use, inactiveOnly: inactiveOnly)
         response.trash?.selections = picked
         return response
-    }
-
-    /// What a trash run moved, recorded as a batch so `diskforecast purge` can name it later.
-    private func trashed(
-        _ report: Trasher.Report, freeBefore before: Int64, use: ActiveUse, inactiveOnly: Bool
-    ) -> CLIResponse {
-        var notes: [String] = []
-        let batch = TrashBatch(report: report, trashFolder: TrashBin(home: scan.home).folder)
-        if let batch {
-            do {
-                try batches.save(batch)
-            } catch {
-                notes.append("Couldn't record this batch, so it can't be purged by name: \(error.localizedDescription)")
-            }
-        }
-        if report.diskFull {
-            notes.append("The disk is too full to move anything more to the Trash. Purge a batch already in the "
-                + "Trash with diskforecast purge, or ask the user: deleting outright instead is their decision, "
-                + "made in \(Brand.name)'s Cleanup window.")
-        }
-        var trashed = CLITrashReport(
-            confirmed: true, paths: report.moved, bytes: report.movedBytes,
-            failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }, use: use,
-            inactiveOnly: inactiveOnly ? true : nil
-        )
-        trashed.batch = batch?.id
-        trashed.items = report.moved.compactMap { path in
-            report.inTrash[path].map { CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0) }
-        }
-        trashed.measuredFreedBytes = FreedSpace(estimate: nil, before: before, after: disk.freeBytes).gained
-        trashed.diskFull = report.diskFull ? true : nil
-        return CLIResponse(notes: notes, trash: trashed)
     }
 
     /// The cleanup entries `targets` name, and the parts of listed build folders, like .next/server,
@@ -361,10 +336,51 @@ extension CLICommands {
     }
 }
 
+// Reporting a trash run, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
+    /// What a trash run moved, recorded as a batch so `diskforecast purge` can name it later.
+    private func trashed(
+        _ report: Trasher.Report, reclaim: CLIReclaimStep, use: ActiveUse, inactiveOnly: Bool
+    ) -> CLIResponse {
+        var notes: [String] = []
+        let batch = TrashBatch(report: report, trashFolder: TrashBin(home: scan.home).folder)
+        if let batch {
+            do {
+                try batches.save(batch)
+            } catch {
+                notes.append("Couldn't record this batch, so it can't be purged by name: \(error.localizedDescription)")
+            }
+        }
+        if report.diskFull {
+            notes.append("The disk is too full to move anything more to the Trash. Purge a batch already in the "
+                + "Trash with diskforecast purge, or ask the user: deleting outright instead is their decision, "
+                + "made in \(Brand.name)'s Cleanup window.")
+        }
+        var trashed = CLITrashReport(
+            confirmed: true, paths: report.moved, bytes: report.movedBytes,
+            failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }, use: use,
+            inactiveOnly: inactiveOnly ? true : nil
+        )
+        trashed.batch = batch?.id
+        trashed.items = report.moved.compactMap { path in
+            report.inTrash[path].map { CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0) }
+        }
+        trashed.measuredFreedBytes = FreedSpace(
+            estimate: nil, before: reclaim.freeBytesBefore, after: reclaim.freeBytesAfter
+        ).gained
+        trashed.freeBytesBefore = reclaim.freeBytesBefore
+        trashed.freeBytesAfter = reclaim.freeBytesAfter
+        trashed.reclaim = reclaim
+        trashed.diskFull = report.diskFull ? true : nil
+        return CLIResponse(notes: notes, trash: trashed)
+    }
+}
+
 // Capabilities and reclaim, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
-    /// `capabilities`, `reclaim`, and `cloud-storage`.
+    /// `capabilities`, `reclaim`, `usage`, and `cloud-storage`.
     private func maintenance(_ request: CLIRequest) async -> CLIResponse {
+        if request.action == .usage { return await usage(outside: request.outside ?? false) }
         if request.action == .cloudStorage { return await cloudStorage() }
         guard request.action == .reclaim else {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String

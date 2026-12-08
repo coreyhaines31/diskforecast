@@ -18,6 +18,7 @@ Usage:
   diskforecast purge <batch> [--yes] [--json]
   diskforecast reclaim <id> [--yes] [--json]
   diskforecast capabilities [--json]
+  diskforecast usage [--outside] [--json]
   diskforecast cloud-storage [--json]
   diskforecast open forecast|cleanup|system-data|settings
 
@@ -52,6 +53,10 @@ Commands:
             --yes it runs that command (never through a shell) and measures what came back. It
             never starts Docker or anything else that isn't running.
   capabilities  The app's and this command's versions, and what they support.
+  usage     What the whole disk's used space is made of, reconciled from the APFS container: other
+            volumes, what was measured, and what's left unexplained, with what wasn't measured and
+            why. --outside also measures /Library, Homebrew, and other places outside the home
+            folder, which can take a few minutes. It only reads, and never asks for administrator access.
   cloud-storage What ~/Library/CloudStorage holds, which scans skip: which folders a provider manages,
             and what the rest store on this Mac, by app or project type. Reads only sizes and flags, so
             nothing online-only is downloaded, and never moves anything here.
@@ -88,8 +93,10 @@ func send(_ request: CLIRequest) -> CLIResponse? {
     // Moving many things to the Trash can take a while, and comparing a copy of a big folder with its
     // original longer; a stuck app still can't hold this up forever.
     let trashing = (request.action == .trash || request.action == .purge) && request.confirmed == true
-    // A big archive in cloud storage can take a while to walk, too.
-    var timeout = timeval(tv_sec: trashing || request.action == .cloudStorage ? 1_800 : 60, tv_usec: 0)
+    // Measuring outside the home folder, or walking a big archive in cloud storage, reads a lot too.
+    let slow = trashing || (request.action == .usage && request.outside == true)
+        || request.action == .cloudStorage
+    var timeout = timeval(tv_sec: slow ? 1_800 : 60, tv_usec: 0)
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     guard var address = socketAddress() else { fail("The path to Disk Forecast's socket is too long.") }
@@ -340,6 +347,7 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
     sections += [response.purge.map(describe)].compactMap { $0 }
+    sections += [response.usage.map(describe)].compactMap { $0 }
     sections += [response.cloudStorage.map(describe)].compactMap { $0 }
     sections += maintenanceSections(response)
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
