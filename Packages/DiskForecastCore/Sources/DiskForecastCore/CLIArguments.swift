@@ -3,8 +3,8 @@ import Foundation
 /// What the `diskforecast` command was asked to do.
 public enum CLICommand: Equatable, Sendable {
     /// `wait`: for scan, keep going until the scan finishes. `needBytes`: for status, check
-    /// there's room for that much.
-    case send(CLIRequest, json: Bool, wait: Bool = false, needBytes: Int64? = nil)
+    /// there's room for that much. `target`: for purge, say how far free space is from it after.
+    case send(CLIRequest, json: Bool, wait: Bool = false, needBytes: Int64? = nil, target: CLIFreeSpaceTarget? = nil)
     /// `scan` with --timeout, --job, or --jsonl: start a scan, or follow `job` without starting one,
     /// and wait up to `timeout` seconds (nil for the usual half hour). `jsonl` prints a line per update.
     case watchScan(job: String?, timeout: TimeInterval?, json: Bool, jsonl: Bool)
@@ -66,13 +66,14 @@ public enum CLIArguments {
             let query = try CLICleanupQuery(options: options.values)
             return .send(CLIRequest(action: .cleanup, cleanupQuery: query), json: options.json)
         case "purge":
-            try options.parse(allowing: ["--yes"])
+            try options.parse(allowing: ["--yes", "--target", "--reserve"])
             guard options.positionals.count == 1, TrashBatch.isValidID(options.positionals[0]) else {
                 throw CLIUsageError("Name one trash batch, like: diskforecast purge 20261207-143012-3fa9c1. "
                     + "diskforecast trash --yes prints the batch it made.")
             }
             let request = CLIRequest(action: .purge, confirmed: options.yes, batch: options.positionals[0])
-            return .send(request, json: options.json)
+            let target = try CLIFreeSpaceTarget(options: options.values, allowInclude: false)
+            return .send(request, json: options.json, target: target)
         default:
             return try maintenance(name, options)
         }
@@ -255,7 +256,10 @@ public enum CLITrashTargets {
                 matched = [(item, item.entries)]
             } else {
                 matched = items.compactMap { item in
-                    let found = item.entries.filter { $0.path == trimmed }
+                    // A candidate ID from diskforecast cleanup names one entry, like a path does.
+                    let found = item.entries.filter {
+                        $0.path == trimmed || CLICleanupReport.candidateID(item: item.id, path: $0.path) == target
+                    }
                     return found.isEmpty ? nil : (item, found)
                 }
             }

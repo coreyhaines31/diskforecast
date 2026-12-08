@@ -97,7 +97,7 @@ struct CLICapabilitiesTests {
         // diskforecast purge <batch> deletes a named trash batch, so the command can purge.
         #expect(capabilities.trashPurge)
         let purge = try #require(capabilities.operations.first { $0.name == "purge" })
-        #expect(purge.usage == "diskforecast purge <batch> [--yes] [--json]")
+        #expect(purge.usage == "diskforecast purge <batch> [--yes] [--target <size> [--reserve <size>]] [--json]")
         #expect(purge.changesThings && purge.needsConfirmation)
         let names = capabilities.operations.map(\.name)
         #expect(Set(["status", "cleanup", "trash", "reclaim", "capabilities"]).isSubset(of: Set(names)))

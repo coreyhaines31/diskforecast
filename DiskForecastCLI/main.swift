@@ -11,12 +11,13 @@ Usage:
   diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
                        [--older-than <days>] [--eligible] [--limit <n>] [--cursor <c>]
                        [--candidate <id>] [--by-repository] [--json]
+  diskforecast cleanup --target <size> [--reserve <size>] [--include models,builds] [--json]
   diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
   diskforecast scan --cancel [--json]
   diskforecast scan <id or path>... [--json]
   diskforecast trash <id or path>... [--yes] [--inactive-only] [--estimate-recovery] [--json]
   diskforecast undo [--json]
-  diskforecast purge <batch> [--yes] [--json]
+  diskforecast purge <batch> [--yes] [--target <size> [--reserve <size>]] [--json]
   diskforecast reclaim <id> [--yes] [--json]
   diskforecast capabilities [--json]
   diskforecast usage [--outside] [--json]
@@ -37,12 +38,17 @@ Commands:
             --by-repository groups build and dependency folders by repository (as git
             says, not by folder name), checkout or worktree, and the folder holding it,
             with what extra checkouts repeat, paged by repository.
+            --target 100GB plans an exact selection that's expected to bring free space up to
+            100 GB (plus --reserve), from what the other options match: candidate IDs, what
+            each costs to get back, what running programs hold, and what only you can decide.
+            It only chooses rebuildable output and dependencies (--include models,builds adds
+            those), never your own files, and changes nothing: it prints the commands to run.
   scan      Measure the home folder again. --wait waits for the scan to finish. Each scan has a job
             ID: --timeout 5m waits at most that long and exits 4 if it's still going, --job <id>
             follows that scan without starting another, and --jsonl prints a JSON line as it goes.
             --cancel stops it, keeping the last complete scan. With IDs or paths from the cleanup
             list, it measures just those again, in seconds, instead of the whole home folder.
-  trash     Move cleanup items (by ID) or entries (by path) to the Trash. Without --yes it
+  trash     Move cleanup items (by ID) or entries (by path or candidate ID) to the Trash. Without --yes it
             only shows what it would move. Only what's on the cleanup list can be moved,
             and nothing is deleted: you can put it all back until you empty the Trash.
             Anything a running program is using stays; --inactive-only moves just the
@@ -56,6 +62,7 @@ Commands:
   purge     Delete one trash batch from the Trash for good, by the batch ID trash --yes
             printed. Without --yes it only shows what it would delete. Nothing else in the
             Trash is touched, and it refuses if any item in the batch changed. Can't be undone.
+            --target 100GB also says how far free space is from that target afterwards.
   reclaim   Run the cleanup of an item whose own tool reclaims it, like pnpm store prune. Without
             --yes it only shows the command, what it needs, and what it removes and keeps. With
             --yes it runs that command (never through a shell) and measures what came back. It
@@ -321,9 +328,10 @@ case .help:
     print(usage)
 case .version:
     print(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")
-case .send(let request, let json, let wait, let needBytes):
+case .send(let request, let json, let wait, let needBytes, let target):
     var response = sendLaunchingApp(request)
     checkVersions(&response, for: request)
+    checkTarget(&response, request: request, target: target)
     if let needBytes, let status = response.status {
         response.headroom = CLIHeadroom(neededBytes: needBytes, status: status)
     } else if needBytes != nil, response.error == nil {

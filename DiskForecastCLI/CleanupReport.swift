@@ -3,6 +3,7 @@ import DiskForecastCore
 /// A filtered or paged part of the cleanup list: what matched out of the whole, this page, and how
 /// to get the rest.
 func describe(_ report: CLICleanupReport) -> String {
+    if let plan = report.plan { return describe(plan) }
     var lines = ["Matched \(Bytes.format(report.matched.bytes)) in \(report.matched.candidates) of "
         + "\(report.total.candidates) entries (\(Bytes.format(report.total.bytes)) on the whole list)."]
     for item in report.items {
