@@ -20,8 +20,11 @@ final class ScanModel {
     /// Folders still being measured on their own, usually because macOS is asking permission.
     private(set) var pendingFolders: [String] = []
     /// What's in the Trash, measured after each scan and each change to it. Nil until measured, or
-    /// without Full Disk Access, which reading the Trash needs.
-    private(set) var trashBytes: Int64?
+    /// without Full Disk Access, which reading the Trash needs. It may be out of date while
+    /// `trash.state` is changed or measuring.
+    var trashBytes: Int64? { trash.bytes }
+    /// The Trash's size and how sure it is, kept up to date as Finder and other apps change it.
+    var trash = TrashTracker()
     /// Claude Code's temp folder, scanned beside the home folder since it's outside it.
     private var agentScratch: ScanResult?
     /// The user's own temp folder, $TMPDIR, scanned beside the home folder for the same reason.
@@ -30,6 +33,10 @@ final class ScanModel {
     private var pullRequests: [String: PullRequestState] = [:]
     /// The size of /Applications, measured beside the home folder for the storage meter. Nil until measured.
     private(set) var applicationsBytes: Int64?
+    /// The running scan, or the last one, for the `diskforecast` command.
+    private(set) var job: CLIScanJob?
+    /// Entries measured again on their own since the last scan, by path.
+    private(set) var entryMeasuredAt: [String: Date] = [:]
     /// Something slow underway that the menu should mention, like emptying the Trash.
     var activity: String? {
         didSet { onChange?() }
@@ -41,8 +48,10 @@ final class ScanModel {
     /// Called with each complete result, including after a separately measured folder is added.
     var onFinished: ((ScanResult) -> Void)?
     var onReady: (() -> Void)?
-    private(set) var trashMeasuredAt: Date?
-    private var measuringTrash = false
+    /// When the Trash was measured, while nothing has changed in it since.
+    var trashMeasuredAt: Date? { trash.isCurrent ? trash.measuredAt : nil }
+    @ObservationIgnored var trashWatcher: TrashWatcher?
+    @ObservationIgnored var trashMeasureTask: Task<Void, Never>?
 
     private var scanner: DiskScanner?
     private var progressTimer: Timer?
@@ -125,7 +134,7 @@ final class ScanModel {
         pendingFolders = separate
         state = .scanning(files: 0)
         onChange?()
-        showProgress(of: scanner)
+        showProgress(of: scanner, automatic: automatic)
         Task {
             async let scratch = Self.scanAgentScratch(priority: priority)
             async let temp = Self.scanUserTemp(priority: priority)
@@ -143,11 +152,17 @@ final class ScanModel {
         scanSeparately(separate, excluding: protected, priority: priority, generation: generation)
     }
 
-    private func showProgress(of scanner: DiskScanner) {
+    /// Starts a new job for the `diskforecast` command and keeps its counts current.
+    private func showProgress(of scanner: DiskScanner, automatic: Bool) {
+        job = CLIScanJob(id: CLIScanJob.newID(), automatic: automatic, startedAt: Date())
         progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated {
                 guard self.isScanning else { return }
-                self.state = .scanning(files: scanner.progress.files)
+                let progress = scanner.progress
+                self.job?.record(
+                    files: progress.files, bytes: progress.bytes, directories: progress.directories, at: Date()
+                )
+                self.state = .scanning(files: progress.files)
                 self.onChange?()
             }
         }
@@ -169,12 +184,15 @@ final class ScanModel {
     private func finish(result: ScanResult, fullAccess: Bool) async {
         progressTimer?.invalidate()
         scanner = nil
+        job?.enter(.listing, at: Date())
         self.result = result
+        entryMeasuredAt = [:]
         scannedWithFullDiskAccess = fullAccess
         onFinished?(result)
         finishedAt = Date()
         await rebuildItems()
         state = .done
+        job?.enter(.done, at: Date())
         onChange?()
         await refreshTrash()
         onReady?()
@@ -262,36 +280,59 @@ final class ScanModel {
 }
 
 extension ScanModel {
+    /// Stops the scan while it's still walking folders. Its partial result is dropped before anything
+    /// is saved, so the last complete scan, its cleanup list, and the saved folder sizes stay as they were.
+    func cancelScan() -> Bool {
+        guard isScanning, let scanner else { return false }
+        scanner.cancel()
+        progressTimer?.invalidate()
+        self.scanner = nil
+        // The scan's task and any folders measured on their own check this and drop what they found.
+        generation += 1
+        pendingFolders = []
+        state = result == nil ? .idle : .done
+        job?.enter(.cancelled, at: Date())
+        onChange?()
+        return true
+    }
+
+    /// Measures the named entries again and updates the list. Returns the items they're in.
+    func refresh(_ targets: [String]) async throws(CLIUsageError) -> [CleanupItem] {
+        let entries = try CleanupRefresh.entries(for: targets, in: items, home: home)
+        let sizes = await Task.detached(priority: .userInitiated) { CleanupRefresh.measure(entries) }.value
+        let paths = Set(entries.map(\.path))
+        items = CleanupRefresh.applying(sizes, measured: paths, to: items)
+        let now = Date()
+        for path in sizes.keys { entryMeasuredAt[path] = now }
+        onChange?()
+        return items.filter { $0.entries.contains { paths.contains($0.path) } }
+    }
+
     func measureTrash() {
         Task { await refreshTrash() }
     }
 
-    private func refreshTrash() async {
-        guard !measuringTrash else { return }
-        measuringTrash = true
-        defer { measuringTrash = false }
+    /// Measures the Trash, unless a measurement is already running. A change noticed while it runs
+    /// gets its own measurement once changes stop.
+    func refreshTrash() async {
+        guard trash.begin(at: Date()) else { return }
+        let outcome: TrashTracker.Outcome
         #if DEBUG
         if DemoMode.isOn {
-            trashBytes = 8_400_000_000
-            trashMeasuredAt = Date()
+            trash.finish(.bytes(8_400_000_000), at: Date())
             return
         }
         #endif
-        guard FullDiskAccess.isGranted else {
-            trashBytes = nil
-            trashMeasuredAt = nil
-            return
+        if FullDiskAccess.isGranted {
+            outcome = await TrashTracker.measure(TrashBin(home: home).folder)
+        } else {
+            outcome = .unreadable(reason: "Reading the Trash needs Full Disk Access. Turn it on in System Settings "
+                + "› Privacy & Security › Full Disk Access.")
         }
-        let folder = URL(filePath: home + "/.Trash")
-        let result = await DiskScanner(options: .init(root: folder)).scan()
-        guard result.deniedSamples.isEmpty, result.stalledPaths.isEmpty else {
-            trashBytes = nil
-            trashMeasuredAt = nil
-            return
-        }
-        trashBytes = result.tree.totalSize
-        trashMeasuredAt = Date()
+        trash.finish(outcome, at: Date())
         onChange?()
+        watchTrash()
+        scheduleTrashMeasurement()
     }
 
     func refreshForMaintenance() async -> Bool {
@@ -299,12 +340,25 @@ extension ScanModel {
         scan()
         let expected = generation
         let deadline = Date().addingTimeInterval(300)
-        while isScanning || !pendingFolders.isEmpty || measuringTrash {
+        while isScanning || !pendingFolders.isEmpty || trash.measuring {
             guard generation == expected, Date() < deadline, !Task.isCancelled else { return false }
             try? await Task.sleep(for: .milliseconds(250))
         }
         guard generation == expected, result != nil else { return false }
         await refreshTrash()
         return true
+    }
+}
+
+extension ScanModel {
+    /// Measures the Trash now and returns what it holds, nil when it can't be read. A measurement
+    /// already running may have started before the latest change, so this waits for it and
+    /// measures again.
+    func measureTrashNow() async -> Int64? {
+        while trash.measuring {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await refreshTrash()
+        return trashBytes
     }
 }

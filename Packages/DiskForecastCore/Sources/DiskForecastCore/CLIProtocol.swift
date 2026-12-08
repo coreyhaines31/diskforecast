@@ -4,7 +4,17 @@ import Foundation
 /// only the signed-in user can open, one request per connection.
 public struct CLIRequest: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case status, changes, cleanup, scan, trash, undo, open
+        /// Versions and supported operations. `reclaim`: run a tool's own cleanup for one item.
+        case capabilities, reclaim
+        case status, changes, cleanup, scan, trash, undo, open, purge
+        /// Stop the running scan. Older apps refuse it instead of starting a scan.
+        case cancelScan = "cancel-scan"
+        /// Measure the named cleanup items or entries again, without a whole scan.
+        case refresh
+        /// Used space reconciled from the APFS container down, with what wasn't measured.
+        case usage
+        /// Look at what ~/Library/CloudStorage stores locally, from metadata only.
+        case cloudStorage = "cloud-storage"
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -20,20 +30,43 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var confirmed: Bool?
     /// `open`: which window to show.
     public var window: Window?
+    /// `trash`: move only what no running program is using, and leave the rest without counting it
+    /// as a failure. Nil from commands older than this field.
+    public var inactiveOnly: Bool?
+    /// `purge`: the trash batch to delete from the Trash for good. `confirmed` deletes it; without
+    /// it, purge only says what it would delete.
+    public var batch: String?
+    /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
+    public var cleanupQuery: CLICleanupQuery?
+    public var estimateRecovery: Bool? // `trash` preview: add a CLIRecoveryEstimate (shared files counted apart).
+    /// `usage`: also measure the big places outside the home folder. Nil from commands older than this field.
+    public var outside: Bool?
 
     public init(
-        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil
+        action: Action, days: Int? = nil, targets: [String]? = nil, confirmed: Bool? = nil, window: Window? = nil,
+        inactiveOnly: Bool? = nil, batch: String? = nil, cleanupQuery: CLICleanupQuery? = nil, outside: Bool? = nil
     ) {
         self.action = action
         self.days = days
         self.targets = targets
         self.confirmed = confirmed
         self.window = window
+        self.inactiveOnly = inactiveOnly
+        self.batch = batch
+        self.cleanupQuery = cleanupQuery
+        self.outside = outside
     }
 }
 
 /// The app's answer. Only the part the request asked for is filled in.
 public struct CLIResponse: Codable, Equatable, Sendable {
+    /// The running app's version and protocol, on every answer. Nil from apps older than these fields.
+    public var appVersion: String?
+    public var protocolVersion: Int?
+    /// `capabilities`: what the app and this command support.
+    public var capabilities: CLICapabilities?
+    /// `reclaim`: what running a tool's own cleanup did, or would do.
+    public var reclaim: CLIReclaimReport?
     public var error: String?
     /// Things worth knowing, like a scan still running.
     public var notes: [String]
@@ -44,11 +77,28 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var undo: CLIUndoReport?
     /// `status --need`: filled in by the command itself, from `status`.
     public var headroom: CLIHeadroom?
+    /// `scan` and `status`: the running scan, or the last one. Nil from apps older than this field.
+    public var scan: CLIScanJob?
+    /// How old the measurements behind this answer are. Nil from apps older than this field.
+    public var freshness: CLIFreshness?
+    /// True when the app is busy with a scan or cleanup and the request can be tried again later.
+    public var busy: Bool?
+    /// `scan --timeout`: the wait ran out while the scan was still going. Pick it up with --job.
+    public var timedOut: Bool?
+    /// `purge`: what was, or would be, deleted from the Trash. Nil from apps older than this field.
+    public var purge: CLIPurgeReport?
+    /// `cleanup` with a query: the part of the list asked for. Nil from apps older than this field.
+    public var cleanupReport: CLICleanupReport?
+    /// `usage`: used space reconciled from the APFS container down. Nil from apps older than this field.
+    public var usage: CLIDiskUsage?
+    /// `cloud-storage`: what ~/Library/CloudStorage holds. Nil from apps older than this field.
+    public var cloudStorage: CLICloudStorage?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
         cleanup: [CLICleanupItem]? = nil, trash: CLITrashReport? = nil, undo: CLIUndoReport? = nil,
-        headroom: CLIHeadroom? = nil
+        headroom: CLIHeadroom? = nil, purge: CLIPurgeReport? = nil, cleanupReport: CLICleanupReport? = nil,
+        scan: CLIScanJob? = nil, freshness: CLIFreshness? = nil, busy: Bool? = nil
     ) {
         self.error = error
         self.notes = notes
@@ -58,30 +108,11 @@ public struct CLIResponse: Codable, Equatable, Sendable {
         self.trash = trash
         self.undo = undo
         self.headroom = headroom
-    }
-}
-
-/// Whether there's room to write `neededBytes` and still keep `marginBytes` free, for an agent
-/// to check before a large download, install, or build.
-public struct CLIHeadroom: Codable, Equatable, Sendable {
-    /// Where Disk Forecast starts warning about low space on most disks.
-    public static let margin: Int64 = 20_000_000_000
-
-    public var neededBytes: Int64
-    public var freeBytes: Int64
-    public var marginBytes: Int64
-    public var hasRoom: Bool
-    /// How much to clear first so there's room. Zero when there's room already.
-    public var shortBytes: Int64
-    public var safeToClearBytes: Int64
-
-    public init(neededBytes: Int64, status: CLIStatus) {
-        self.neededBytes = neededBytes
-        freeBytes = status.freeBytes
-        marginBytes = Self.margin
-        shortBytes = max(0, neededBytes + Self.margin - status.freeBytes)
-        hasRoom = shortBytes == 0
-        safeToClearBytes = status.safeToClearBytes
+        self.purge = purge
+        self.cleanupReport = cleanupReport
+        self.scan = scan
+        self.freshness = freshness
+        self.busy = busy
     }
 }
 
@@ -108,8 +139,13 @@ public struct CLIStatus: Codable, Equatable, Sendable {
     /// this field.
     public var lowestFreeBytesToday: Int64?
     /// What the Trash holds, as last measured. Nil when it couldn't be read, and from apps older
-    /// than this field.
+    /// than this field. Also nil while the Trash has changed since it was measured and the new size
+    /// isn't in yet, so a stale size, zero included, never reads as current.
     public var trashBytes: Int64?
+    /// How `trashBytes` was measured: when, whether the Trash changed since, or why it couldn't be
+    /// read. Nil from apps older than this field.
+    public var trashMeasurement: CLITrashMeasurement?
+    public var forecastEvidence: CLIForecastEvidence?
 
     public init(
         freeBytes: Int64, capacityBytes: Int64, purgeableBytes: Int64, outlook: String, forecast: String,
@@ -213,42 +249,6 @@ public struct CLIChanges: Codable, Equatable, Sendable {
     }
 }
 
-/// What moved most between consecutive scans from `since` to `until`.
-public struct CLIKeepsChanging: Codable, Equatable, Sendable {
-    public var since: Date
-    public var until: Date
-    public var folders: [CLIFolderChurn]
-
-    public init(since: Date, until: Date, folders: [CLIFolderChurn]) {
-        self.since = since
-        self.until = until
-        self.folders = folders
-    }
-}
-
-public struct CLIFolderChurn: Codable, Equatable, Sendable {
-    /// Relative to the home folder.
-    public var path: String
-    /// Every change of 500 MB or more between consecutive scans, added up whichever way it went.
-    public var movedBytes: Int64
-    /// The same changes with their signs. Negative when it ended up smaller.
-    public var netBytes: Int64
-    /// The few folders inside this one that moved back and forth most. Nil when none did enough to
-    /// list, and from apps older than this field.
-    public var inside: [CLIFolderChurn]?
-
-    public init(_ churn: FolderChurn) {
-        path = churn.path
-        movedBytes = churn.movedBytes
-        netBytes = churn.netBytes
-        inside = churn.inside.isEmpty ? nil : churn.inside.map(CLIFolderChurn.init)
-    }
-
-    public var churn: FolderChurn {
-        FolderChurn(path: path, movedBytes: movedBytes, netBytes: netBytes, inside: (inside ?? []).map(\.churn))
-    }
-}
-
 public struct CLIFolderChange: Codable, Equatable, Sendable {
     /// Relative to the home folder.
     public var path: String
@@ -286,21 +286,29 @@ public struct CLICleanupItem: Codable, Equatable, Sendable {
     public var group: String
     /// Nil when `diskforecast trash` can move it; otherwise the tool that reclaims it.
     public var tool: String?
+    /// How it's reclaimed, what that needs, and how much it's expected to give back. Nil from apps
+    /// older than this field.
+    public var maintenance: CLIMaintenance?
     public var bytes: Int64
     public var entries: [CLICleanupEntry]
 
-    public init(_ item: CleanupItem) {
+    /// `measuredAt`: when entries were measured again on their own since the scan, by path.
+    public init(_ item: CleanupItem, measuredAt: [String: Date] = [:]) {
         id = item.id
         title = item.title
         explanation = item.explanation
         group = item.group.rawValue
+        maintenance = CLIMaintenance(item)
         switch item.action {
         case .trash: tool = nil
         case .useTool(let name), .useApp(let name, _): tool = name
         }
         bytes = item.bytes
         entries = item.entries.map {
-            CLICleanupEntry(path: $0.path, bytes: $0.bytes, detail: $0.detail, pullRequest: $0.pullRequest?.rawValue)
+            CLICleanupEntry(
+                path: $0.path, bytes: $0.bytes, detail: $0.detail, pullRequest: $0.pullRequest?.rawValue,
+                measuredAt: measuredAt[$0.path], date: $0.date
+            )
         }
     }
 }
@@ -312,45 +320,15 @@ public struct CLICleanupEntry: Codable, Equatable, Sendable {
     /// A worktree branch's pull request: open, merged, closed, none, or unknown. Only present
     /// when pull request checks are on in Settings.
     public var pullRequest: String?
-}
-
-public struct CLITrashReport: Codable, Equatable, Sendable {
-    /// False for a preview: nothing was moved.
-    public var confirmed: Bool
-    /// What was moved, or what would be.
-    public var paths: [String]
-    public var bytes: Int64
-    public var failed: [CLITrashFailure]
-
-    public init(confirmed: Bool, paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
-        self.confirmed = confirmed
-        self.paths = paths
-        self.bytes = bytes
-        self.failed = failed
-    }
-}
-
-/// What the last trash run put back where it was.
-public struct CLIUndoReport: Codable, Equatable, Sendable {
-    public var paths: [String]
-    public var bytes: Int64
-    public var failed: [CLITrashFailure]
-
-    public init(paths: [String], bytes: Int64, failed: [CLITrashFailure] = []) {
-        self.paths = paths
-        self.bytes = bytes
-        self.failed = failed
-    }
-}
-
-public struct CLITrashFailure: Codable, Equatable, Sendable {
-    public var path: String
-    public var reason: String
-
-    public init(path: String, reason: String) {
-        self.path = path
-        self.reason = reason
-    }
+    /// When `diskforecast scan <id>` measured this entry again on its own. Nil when its size is
+    /// from the last scan.
+    public var measuredAt: Date?
+    /// What a running program is using in it, which a trash run leaves in place. Only present
+    /// when something is.
+    public var blocked: [CLIBlockedPath]?
+    /// What can go without quitting anything. Only present when something in it is in use.
+    public var eligibleBytes: Int64?
+    public var date: Date? // When it was made, for entries listed partly by age, like old screenshots.
 }
 
 public enum CLIProtocol {
@@ -360,6 +338,9 @@ public enum CLIProtocol {
     }
 
     public static let bundleIdentifier = "app.diskforecast.DiskForecast"
+
+    /// Goes up whenever requests or answers gain something a client might rely on. 1 had no number.
+    public static let version = 2
 
     public static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
