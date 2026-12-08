@@ -31,6 +31,7 @@ struct SystemDataParserTests {
         #expect(biggest.dataBytes == 4_055_474_176)
         #expect(biggest.runtime == "com.apple.CoreSimulator.SimRuntime.iOS-26-4")
         #expect(biggest.lastUsed != nil)
+        #expect(biggest.state == "Shutdown")
     }
 
     @Test func notesUnavailableSimulators() {
@@ -48,6 +49,7 @@ struct SystemDataParserTests {
         let runtimes = Simulators.parseRuntimes(try sample("simctl-runtimes.json"))
         #expect(runtimes.map(\.title) == ["iOS 26.4", "iOS 26.2"])
         #expect(runtimes.first?.bytes == 8_485_747_282)
+        #expect(runtimes.first?.mountPath == "/Library/Developer/CoreSimulator/Volumes/iOS_23E244")
         #expect(runtimes.allSatisfy { $0.isDeletable })
     }
 
