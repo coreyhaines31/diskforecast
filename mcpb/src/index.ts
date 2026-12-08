@@ -102,6 +102,25 @@ server.registerTool(
   async (input) => respond(cleanupArgs(input)),
 );
 
+server.registerTool(
+  "disk_usage",
+  {
+    title: "What the whole disk's used space is made of",
+    description:
+      "Used space reconciled from the startup disk's APFS container down, for 'what's taking the rest of my disk?'. " +
+      "categories add up to usedBytes exactly: measured folders (home, Applications, with measuredAt), the other APFS " +
+      "volumes (System, Preboot, Recovery, VM) as APFS counts them, container overhead, a negative overlap when " +
+      "measured folders share storage, and unexplainedBytes, the rest of the Data volume (not a sign of junk). " +
+      "notCounted lists what isn't measured, with no bytes added: folders excluded on purpose (like " +
+      "~/Library/CloudStorage), folders that couldn't be read (deniedFolders), places outside home not measured, " +
+      "and mounted file systems such as simulator runtimes, counted where their backing files are. Each has scope, " +
+      "source, permission, and uncertainty; permissions explains app versus shell Full Disk Access. Read-only.",
+    inputSchema: {},
+    annotations: { ...readOnly, title: "What the whole disk's used space is made of" },
+  },
+  async () => respond(["usage"]),
+);
+
 type CleanupInput = {
   summary?: boolean;
   groups?: string[];

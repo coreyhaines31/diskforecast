@@ -18,6 +18,7 @@ const calls = [
   ["cleanup_list", { summary: true }, ok, "cleanupReport"],
   ["cleanup_list", { limit: 0 }, fails],
   ["cleanup_list", { groups: ["everything"] }, fails],
+  ["disk_usage", {}, ok, "usage"],
   ["disk_trash", { id: "logs" }, fails],
 ];
 // Against a fake CLI: the exact argv each tool sends, and how CLI errors come back.
@@ -26,6 +27,7 @@ const fakeCalls = [
   ["echo", "disk_changes", {}, ok, "changes --days 7 --json"],
   ["echo", "disk_changes", { days: 120 }, ok, "changes --days 120 --json"],
   ["echo", "cleanup_list", {}, ok, "cleanup --json"],
+  ["echo", "disk_usage", {}, ok, "usage --json"],
   [
     "echo",
     "cleanup_list",
@@ -37,7 +39,7 @@ const fakeCalls = [
   ["json-error", "disk_status", {}, fails, "fake json error"],
   ["stderr", "disk_status", {}, fails, "fake stderr error"],
 ];
-const expectedTools = ["cleanup_list", "disk_changes", "disk_status", "submit_feedback"];
+const expectedTools = ["cleanup_list", "disk_changes", "disk_status", "disk_usage", "submit_feedback"];
 const server = process.env.SERVER ?? new URL("../server/index.mjs", import.meta.url).pathname;
 const fakeCli = new URL("./fake-cli.sh", import.meta.url).pathname;
 const max = Number(process.env.SMOKE_CHARS ?? 600);

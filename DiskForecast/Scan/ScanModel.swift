@@ -349,3 +349,16 @@ extension ScanModel {
         return true
     }
 }
+
+extension ScanModel {
+    /// Measures the Trash now and returns what it holds, nil when it can't be read. A measurement
+    /// already running may have started before the latest change, so this waits for it and
+    /// measures again.
+    func measureTrashNow() async -> Int64? {
+        while measuringTrash {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await refreshTrash()
+        return trashBytes
+    }
+}

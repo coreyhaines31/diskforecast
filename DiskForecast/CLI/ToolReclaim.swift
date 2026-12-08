@@ -95,6 +95,7 @@ enum ToolReclaim {
         disk.refresh()
         report.confirmed = true
         report.record(status: output.status, output: output.text, before: before, after: disk.freeBytes)
+        disk.recordRecovered(report.measuredReclaimedBytes ?? 0)
         var answer = response(report, error: output.succeeded ? nil : "\(operation.argv.joined(separator: " ")) "
             + "didn't finish: " + output.text.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))
         answer.notes = ["The cleanup list still shows the sizes from the last scan. Measure again with: "
