@@ -12,6 +12,7 @@ func describe(_ purge: CLIPurgeReport) -> String {
         } else if let freed = purge.measuredFreedBytes {
             lines.append("Free space grew by \(Bytes.format(freed)).")
         }
+        if let target = purge.target { lines.append(target.line) }
     } else {
         lines.append("Would delete \(Bytes.format(purge.estimatedBytes)) from the Trash for good (batch "
             + "\(purge.batch)):")

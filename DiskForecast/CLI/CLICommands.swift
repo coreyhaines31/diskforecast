@@ -264,10 +264,11 @@ extension CLICommands {
             return use.blocked.first?.programs.first?.name
         }
         do {
-            let report = try CLICleanupReport(
+            var report = try CLICleanupReport(
                 items: scan.items, query: query, home: scan.home, scannedAt: scan.finishedAt,
                 scanning: scan.isScanning, inUse: inUse
             )
+            if query.target != nil { report.plan = try targetPlan(query, report: report, inUse: inUse) }
             return CLIResponse(notes: notes, cleanupReport: report)
         } catch {
             return CLIResponse(error: error.message)
