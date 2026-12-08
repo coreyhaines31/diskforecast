@@ -10,12 +10,24 @@ public struct UsageSample: Codable, Sendable, Equatable {
     /// The least free space seen that day, from the hourly readings and the minute ones while space
     /// is low. Never more than `freeBytes`.
     public var lowestFreeBytes: Int64
+    /// Free space a cleanup measurably got back that day: deleting for good, emptying the Trash,
+    /// purging a batch, or a tool's own cleanup. One-time space, which the forecast leaves out of the
+    /// day's change so a cleanup doesn't read as the disk filling more slowly. Zero when none was
+    /// recorded, including in history saved before this was kept.
+    public var recoveredBytes: Int64
 
-    public init(day: Date, freeBytes: Int64, capacityBytes: Int64, lowestFreeBytes: Int64? = nil) {
+    public init(
+        day: Date, freeBytes: Int64, capacityBytes: Int64, lowestFreeBytes: Int64? = nil, recoveredBytes: Int64 = 0
+    ) {
         self.day = day
         self.freeBytes = freeBytes
         self.capacityBytes = capacityBytes
         self.lowestFreeBytes = min(lowestFreeBytes ?? freeBytes, freeBytes)
+        self.recoveredBytes = max(0, recoveredBytes)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day, freeBytes, capacityBytes, lowestFreeBytes, recoveredBytes
     }
 
     // History saved before lows were kept has no `lowestFreeBytes`: its low is the reading.
@@ -25,8 +37,19 @@ public struct UsageSample: Codable, Sendable, Equatable {
             day: try container.decode(Date.self, forKey: .day),
             freeBytes: try container.decode(Int64.self, forKey: .freeBytes),
             capacityBytes: try container.decode(Int64.self, forKey: .capacityBytes),
-            lowestFreeBytes: try container.decodeIfPresent(Int64.self, forKey: .lowestFreeBytes)
+            lowestFreeBytes: try container.decodeIfPresent(Int64.self, forKey: .lowestFreeBytes),
+            recoveredBytes: try container.decodeIfPresent(Int64.self, forKey: .recoveredBytes) ?? 0
         )
+    }
+
+    // A day with no cleanup is saved with only the keys older versions wrote.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(day, forKey: .day)
+        try container.encode(freeBytes, forKey: .freeBytes)
+        try container.encode(capacityBytes, forKey: .capacityBytes)
+        try container.encode(lowestFreeBytes, forKey: .lowestFreeBytes)
+        if recoveredBytes > 0 { try container.encode(recoveredBytes, forKey: .recoveredBytes) }
     }
 }
 
@@ -41,13 +64,13 @@ public struct UsageHistory: Codable, Sendable, Equatable {
     }
 
     /// Records the latest reading for its day, replacing an earlier one from the same day but keeping
-    /// the day's low.
+    /// the day's low and what cleanups recovered that day.
     public mutating func record(freeBytes: Int64, capacityBytes: Int64, at date: Date, calendar: Calendar = .current) {
         let day = calendar.startOfDay(for: date)
         if let index = samples.lastIndex(where: { $0.day == day }) {
             samples[index] = UsageSample(
                 day: day, freeBytes: freeBytes, capacityBytes: capacityBytes,
-                lowestFreeBytes: samples[index].lowestFreeBytes
+                lowestFreeBytes: samples[index].lowestFreeBytes, recoveredBytes: samples[index].recoveredBytes
             )
         } else {
             samples.append(UsageSample(day: day, freeBytes: freeBytes, capacityBytes: capacityBytes))
@@ -69,6 +92,19 @@ public struct UsageHistory: Codable, Sendable, Equatable {
             return
         }
         samples[index].lowestFreeBytes = min(samples[index].lowestFreeBytes, freeBytes)
+    }
+
+    /// Records the reading right after a cleanup, adding what it measurably got back to the day's
+    /// recovered space. Call it with the free space measured after the cleanup, so the day's reading
+    /// already includes the space the cleanup is credited with.
+    public mutating func recordRecovered(
+        _ bytes: Int64, freeBytes: Int64, capacityBytes: Int64, at date: Date, calendar: Calendar = .current
+    ) {
+        record(freeBytes: freeBytes, capacityBytes: capacityBytes, at: date, calendar: calendar)
+        guard bytes > 0, let index = samples.lastIndex(where: { $0.day == calendar.startOfDay(for: date) }) else {
+            return
+        }
+        samples[index].recoveredBytes += bytes
     }
 
     /// The low for the day `date` falls in, when there's a reading that day.
@@ -100,6 +136,15 @@ public struct UsageHistory: Codable, Sendable, Equatable {
     public func save(to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder.history.encode(self).write(to: url, options: .atomic)
+    }
+}
+
+extension CLIReclaimStep {
+    /// What the usage history credits to this step as one-time space: the measured growth in free
+    /// space, up to what was deleted for good. A move to the Trash frees nothing, and growth beyond
+    /// what was removed came from something else, so it stays in the pace.
+    public var recoveredBytes: Int64 {
+        min(max(0, measuredChangeBytes), removedBytes)
     }
 }
 

@@ -93,6 +93,14 @@ public enum CLIArguments {
             }
             return .send(CLIRequest(action: .reclaim, targets: options.positionals, confirmed: options.yes),
                          json: options.json)
+        case "usage":
+            try options.parse(allowing: ["--outside"])
+            try options.noPositionals()
+            return .send(CLIRequest(action: .usage, outside: options.outside ? true : nil), json: options.json)
+        case "cloud-storage":
+            try options.parse()
+            try options.noPositionals()
+            return .send(CLIRequest(action: .cloudStorage), json: options.json)
         default:
             throw CLIUsageError("Unknown command: \(name)")
         }
@@ -141,6 +149,7 @@ public enum CLIArguments {
         var job: String?
         var jsonl = false
         var cancel = false
+        var outside = false
         /// Options added later, by name: what followed each, or "" for one that takes nothing.
         var values: [String: [String]] = [:]
 
@@ -160,7 +169,8 @@ public enum CLIArguments {
                     throw CLIUsageError("Unknown option for \(command): \(argument)")
                 }
                 switch argument {
-                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel", "--estimate-recovery":
+                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel", "--outside",
+                     "--estimate-recovery":
                     turnOn(argument)
                 case "--days", "--need", "--timeout", "--job": try parseValue(of: argument)
                 default: try collect(argument)
@@ -176,6 +186,7 @@ public enum CLIArguments {
             case "--yes": yes = true
             case "--inactive-only": inactiveOnly = true
             case "--jsonl": jsonl = true
+            case "--outside": outside = true
             case "--estimate-recovery": estimateRecovery = true
             default: cancel = true
             }

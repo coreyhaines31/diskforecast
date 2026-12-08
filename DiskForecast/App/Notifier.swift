@@ -12,6 +12,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     var openCleanup: () -> Void = {}
     var openMaintenance: () -> Void = {}
     var maintenanceResponse: (String, String) -> Void = { _, _ in }
+    /// The critical floor free space was last seen under, -1 before the first reading, so the
+    /// timeline file is only read when that changes.
+    private var floorSeen: Int64 = -1
 
     init(disk: DiskStatus, scan: ScanModel, snapshots: FolderSnapshotStore) {
         self.disk = disk
@@ -37,7 +40,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         #if DEBUG
         if DemoMode.isOn { return }
         #endif
-        guard Preferences.notifiesBeforeFull, disk.capacityBytes > 0 else { return }
+        guard disk.capacityBytes > 0 else { return }
+        recordCriticalCrossing()
+        guard Preferences.notifiesBeforeFull else { return }
         if let warning = FastFill.due(readings: disk.recentReadings, lastSent: Preferences.lastFastFillAlert) {
             // It already says space is low, so the daily alert waits a day rather than following a minute later.
             Preferences.lastFastFillAlert = Date()
@@ -66,6 +71,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             grewMost: SnapshotComparison.grewMostThisWeek(in: snapshots), trashBytes: scan.trashBytes
         )
         send(message, identifier: alert.rawValue)
+    }
+
+    /// Keeps a reading on the timeline each time free space crosses a critical floor, alert or not.
+    private func recordCriticalCrossing() {
+        let floor = CriticalSpace.floor(under: disk.freeBytes) ?? 0
+        guard floor != floorSeen else { return }
+        floorSeen = floor
+        let free = disk.freeBytes
+        AppDelegate.timeline.update { $0.recordFreeSpace(free, at: Date()) }
     }
 
     /// A repeat with the same identifier replaces the earlier banner instead of stacking.
