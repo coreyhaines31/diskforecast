@@ -40,7 +40,7 @@ final class CLICommands {
     private func respond(to request: CLIRequest) async -> CLIResponse {
         switch request.action {
         case .status:
-            return statusResponse()
+            return await statusResponse()
         case .changes:
             return changes(days: request.days ?? 7)
         case .cleanup:
@@ -63,9 +63,9 @@ final class CLICommands {
         }
     }
 
-    private func statusResponse() -> CLIResponse {
+    private func statusResponse() async -> CLIResponse {
         disk.refresh()
-        var notes: [String] = []
+        var notes = await trashNotes()
         if !FullDiskAccess.isGranted {
             notes.append("Full Disk Access is off, so some folders aren't measured. "
                 + "Turn it on in System Settings › Privacy & Security › Full Disk Access.")
@@ -103,7 +103,7 @@ final class CLICommands {
             lowestFreeBytesToday: disk.history.lowestFreeBytes(on: Date()), trashBytes: scan.trashBytes
         )
         status.forecastEvidence = disk.forecastEvidence.map(CLIForecastEvidence.init)
-        return status
+        return addingTrash(to: status)
     }
 
     private func changes(days: Int) -> CLIResponse {

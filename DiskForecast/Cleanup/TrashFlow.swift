@@ -257,11 +257,22 @@ extension TrashFlow {
         #endif
         guard scan.activity == nil, !scan.isScanning else { return }
         scan.activity = "Reviewing Trash…"
+        Task {
+            // Measured now, since Finder or another app may have changed the Trash since the last time.
+            let held = await scan.currentTrashBytes()
+            confirmEmptying(held: held, scan: scan, disk: disk, onEmptied: onEmptied)
+        }
+    }
+
+    /// Asks about exactly what the Trash holds now, and empties only that.
+    private static func confirmEmptying(
+        held: Int64?, scan: ScanModel, disk: DiskStatus, onEmptied: ((Int64) -> Void)?
+    ) {
         var started = false
         defer { if !started { scan.activity = nil } }
         let bin = TrashBin(home: scan.home)
         NSApp.activate()
-        guard let contents = try? bin.contents() else {
+        guard let contents = try? bin.snapshot() else {
             needAccessToEmpty()
             return
         }
@@ -273,10 +284,10 @@ extension TrashFlow {
         }
         let openFiles = OpenFiles.current()
         let confirm = NSAlert()
-        confirm.messageText = scan.trashBytes.map { "Permanently delete the \(Bytes.format($0)) in the Trash?" }
+        confirm.messageText = held.map { "Permanently delete the \(Bytes.format($0)) in the Trash?" }
             ?? "Permanently delete everything in the Trash?"
         var text = "\(contents.count.formatted()) item\(contents.count == 1 ? "" : "s"). This can't be undone."
-        let busy = Set(contents.compactMap(openFiles.user(of:))).sorted()
+        let busy = Set(contents.compactMap { openFiles.user(of: $0.path) }).sorted()
         if !busy.isEmpty {
             text += " \(appsPhrase(busy)) still using some of them, so those stay until you quit "
                 + (busy.count == 1 ? "it." : "them.")
@@ -286,30 +297,32 @@ extension TrashFlow {
         confirm.addButton(withTitle: "Cancel")
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
         started = true
-        emptyTrash(bin, openFiles: openFiles, scan: scan, disk: disk, onEmptied: onEmptied)
+        emptyTrash(contents, held: held, scan: scan, disk: disk, onEmptied: onEmptied)
     }
 
+    /// Deletes `contents`, what was confirmed. Anything that reached the Trash since stays.
     private static func emptyTrash(
-        _ bin: TrashBin, openFiles: OpenFiles, scan: ScanModel, disk: DiskStatus, onEmptied: ((Int64) -> Void)?
+        _ contents: [TrashBin.Item], held: Int64?, scan: ScanModel, disk: DiskStatus, onEmptied: ((Int64) -> Void)?
     ) {
+        let bin = TrashBin(home: scan.home)
         disk.refresh()
         let before = disk.freeBytes
         let measuredBefore = Date()
-        let held = scan.trashBytes
         scan.activity = "Emptying the Trash…"
         Task {
             let report = await Task.detached(priority: .userInitiated) {
-                try? bin.empty(openFiles: openFiles)
+                // Asked again now, in case an app was quit while the confirmation was open.
+                bin.empty(contents, openFiles: .current())
             }.value
             TrashHistory.clear()
             // Emptying doesn't size each item, so a full empty expects what the Trash held.
-            let expected = report?.failed.isEmpty == true && report?.moved.isEmpty == false ? held ?? 0 : 0
+            let expected = report.failed.isEmpty && !report.moved.isEmpty ? held ?? 0 : 0
             let (after, settled) = await disk.freeBytesAfter(removing: expected, before: before)
             let measuredAfter = Date()
             let pending = await scan.measureTrashNow()
             scan.activity = nil
             // What stayed in the Trash still counts in `held`, so the comparison only runs when it all went.
-            let estimate = report?.failed.isEmpty == true ? held : nil
+            let estimate = report.failed.isEmpty ? held : nil
             let freed = FreedSpace(estimate: estimate, before: before, after: after)
             // What left the Trash, from its size before and after; what's left is what stayed.
             let reclaim = held.map { held in
@@ -321,7 +334,7 @@ extension TrashFlow {
                 )
             }
             disk.recordRecovered(reclaim?.recoveredBytes ?? 0)
-            if let report, !report.moved.isEmpty {
+            if !report.moved.isEmpty {
                 onEmptied?(held ?? freed.gained)
                 if let reclaim {
                     AppDelegate.timeline.update {
@@ -330,13 +343,13 @@ extension TrashFlow {
                 }
             }
             let done = NSAlert()
-            done.messageText = report?.moved.isEmpty == false ? "Emptied the Trash" : "The Trash wasn't emptied"
+            done.messageText = !report.moved.isEmpty ? "Emptied the Trash" : "The Trash wasn't emptied"
             var details = freed.gained > 0 || freed.fellShort ? [freed.summary] : []
-            if let report, !report.failed.isEmpty {
+            if !report.failed.isEmpty {
                 let lines = report.failureLines().joined(separator: "\n")
                 details.append("Left \(report.failed.count) in the Trash:\n" + lines)
             }
-            if let reclaim, report?.moved.isEmpty == false {
+            if let reclaim, !report.moved.isEmpty {
                 details.append(reclaim.dialogLines.joined(separator: "\n"))
             }
             done.informativeText = details.joined(separator: "\n\n")

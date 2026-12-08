@@ -9,6 +9,7 @@ struct CleanupView: View {
     @State private var selection: Set<String> = []
     @State private var seenItems: Set<String> = []
     @State private var copiedPrompt = false
+    @Environment(\.controlActiveState) private var activeState
     /// What deleting the selection would give back, worked out again whenever it changes.
     @State private var recovery: RecoveryEstimate?
 
@@ -58,6 +59,8 @@ struct CleanupView: View {
             footer
         }
         .onAppear(perform: selectNewSafeItems)
+        // Finder or another app may have changed the Trash while this window was in the background.
+        .onChange(of: activeState, initial: true) { if activeState == .key { scan.measureTrashIfNeeded() } }
         .onChange(of: scan.items.map(\.id)) { selectNewSafeItems() }
         .task(id: selectedPaths) { await estimateRecovery() }
     }
@@ -153,7 +156,8 @@ struct CleanupView: View {
             Button(scan.trashBytes.map { "Empty Trash (\(Bytes.format($0)))…" } ?? "Empty Trash…") {
                 TrashFlow.confirmAndEmptyTrash(scan: scan, disk: disk)
             }
-            .disabled(scan.activity != nil || scan.trashBytes == 0)
+            // Only a current zero means empty; a Trash changed since it was measured may hold something.
+            .disabled(scan.activity != nil || scan.trash.isConfirmedEmpty)
             Button(copiedPrompt ? "Copied" : "Copy Agent Prompt", action: copyAgentPrompt)
                 .disabled(selection.isEmpty)
                 .help("Copies what's selected as instructions for a coding agent like Claude Code or Codex.")
