@@ -72,6 +72,8 @@ public struct CLIMaintenance: Codable, Equatable, Sendable {
         case .useTool(let tool):
             if tool == "docker" {
                 self = Self.docker(bytes: item.bytes)
+            } else if tool == "simctl" {
+                self = Self.simulators(bytes: item.bytes)
             } else if let cache = ToolCache.all.first(where: { $0.id == item.id }) {
                 self = Self.toolCache(cache, id: item.id, bytes: item.bytes)
             } else {

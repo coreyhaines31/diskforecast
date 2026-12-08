@@ -7,7 +7,9 @@ func describe(_ purge: CLIPurgeReport) -> String {
         lines.append(purge.deletedBytes > 0
             ? "Deleted \(Bytes.format(purge.deletedBytes)) from the Trash (batch \(purge.batch))."
             : "Nothing was deleted from the Trash.")
-        if let freed = purge.measuredFreedBytes {
+        if let reclaim = purge.reclaim {
+            lines += reclaim.lines
+        } else if let freed = purge.measuredFreedBytes {
             lines.append("Free space grew by \(Bytes.format(freed)).")
         }
     } else {
