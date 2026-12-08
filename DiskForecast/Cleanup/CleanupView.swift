@@ -182,6 +182,9 @@ private struct CleanupItemRow: View {
                     if item.action == .trash {
                         Toggle("", isOn: binding(for: entry.path)).labelsHidden()
                     }
+                    if ScreenCapture.items.contains(item.id) {
+                        CaptureThumbnail(path: entry.path)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.name).lineLimit(1).truncationMode(.middle)
                         if let detail = entry.detail {
