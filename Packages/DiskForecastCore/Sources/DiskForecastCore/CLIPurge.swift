@@ -31,6 +31,12 @@ public struct CLIPurgeReport: Codable, Equatable, Sendable {
     public var freeBytesBefore: Int64?
     public var freeBytesAfter: Int64?
     public var failed: [CLITrashFailure]
+    /// The purge measured: estimate, what stayed, what was deleted, the signed change in free space
+    /// with when it was read, and what's still waiting in the Trash. Nil for a preview, and from
+    /// apps older than this field.
+    public var reclaim: CLIReclaimStep?
+    /// `purge --target`: free space after the purge against the target. Filled in by the command.
+    public var target: CLITargetProgress?
 
     public init(
         confirmed: Bool, batch: String, created: Date, items: [CLIPurgeItem], estimatedBytes: Int64,

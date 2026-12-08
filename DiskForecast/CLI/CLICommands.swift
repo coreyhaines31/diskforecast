@@ -28,7 +28,9 @@ final class CLICommands {
     }
 
     func handle(_ request: CLIRequest) async -> CLIResponse {
-        var response = await respond(to: request)
+        var response = request.action == .cleanup && request.cleanupQuery?.byRepository == true
+            ? await cleanupByRepository(request.cleanupQuery ?? CLICleanupQuery())
+            : await respond(to: request)
         if request.action != .open {
             response.freshness = CLIFreshness(measuredAt: scan.finishedAt, scanning: scan.isScanning)
         }
@@ -46,16 +48,13 @@ final class CLICommands {
         case .scan:
             return startScan()
         case .trash:
-            return await trash(
-                request.targets ?? [], confirmed: request.confirmed ?? false,
-                inactiveOnly: request.inactiveOnly ?? false
-            )
+            return await trashWithEstimate(request)
         case .undo:
             return undo()
         case .open:
             request.window.map(open)
             return CLIResponse()
-        case .capabilities, .reclaim:
+        case .capabilities, .reclaim, .usage, .cloudStorage:
             return await maintenance(request)
         case .cancelScan, .refresh:
             return await rescan(request)
@@ -66,10 +65,7 @@ final class CLICommands {
 
     private func statusResponse() async -> CLIResponse {
         disk.refresh()
-        // Finder or the trash command may have changed the Trash since it was measured.
-        _ = await scan.currentTrashBytes()
-        var notes: [String] = []
-        if FullDiskAccess.isGranted, let reason = scan.trash.failure { notes.append(reason) }
+        var notes = await trashNotes()
         if !FullDiskAccess.isGranted {
             notes.append("Full Disk Access is off, so some folders aren't measured. "
                 + "Turn it on in System Settings › Privacy & Security › Full Disk Access.")
@@ -104,11 +100,10 @@ final class CLICommands {
             outlook: outlook, forecast: disk.forecastPhrase, daysUntilFull: daysUntilFull, bytesPerDay: bytesPerDay,
             lowOnSpace: disk.lowSpaceWarning != nil, scanning: scan.isScanning, lastScan: scan.finishedAt,
             fullDiskAccess: FullDiskAccess.isGranted, safeToClearBytes: scan.safeToClearBytes,
-            lowestFreeBytesToday: disk.history.lowestFreeBytes(on: Date()),
-            trashBytes: scan.trash.isCurrent ? scan.trashBytes : nil
+            lowestFreeBytesToday: disk.history.lowestFreeBytes(on: Date()), trashBytes: scan.trashBytes
         )
-        status.trashMeasurement = CLITrashMeasurement(scan.trash)
-        return status
+        status.forecastEvidence = disk.forecastEvidence.map(CLIForecastEvidence.init)
+        return addingTrash(to: status)
     }
 
     private func changes(days: Int) -> CLIResponse {
@@ -149,7 +144,7 @@ final class CLICommands {
         return ActiveUse.check(entries, openFiles: .current(), home: scan.home) { result?.allocatedSize(of: $0) }
     }
 
-    private func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
+    func trash(_ targets: [String], confirmed: Bool, inactiveOnly: Bool) async -> CLIResponse {
         guard let result = scan.result else { return notScannedYet() }
         let entries: [CleanupEntry]
         let selections: [BuildSelection]
@@ -181,6 +176,7 @@ final class CLICommands {
         let moving = inactiveOnly ? use.inactiveEntries(of: entries) : entries
         disk.refresh()
         let before = disk.freeBytes
+        let measuredBefore = Date()
         // Comparing a copy of a folder with its original can take minutes, so it runs off the main thread.
         let report = await Task.detached(priority: .userInitiated) {
             // A picked part that was swapped or replaced by a link since it was checked stays.
@@ -192,41 +188,15 @@ final class CLICommands {
         TrashHistory.record(report, trasher: trasher)
         scan.remove(Set(report.moved))
         disk.refresh()
-        var response = trashed(report, freeBefore: before, use: use, inactiveOnly: inactiveOnly)
+        let after = disk.freeBytes
+        let measuredAfter = Date()
+        let reclaim = CLIReclaimStep(
+            run: report, of: entries, freeBefore: (before, measuredBefore), freeAfter: (after, measuredAfter),
+            pendingTrashBytes: await scan.measureTrashNow()
+        )
+        var response = trashed(report, reclaim: reclaim, use: use, inactiveOnly: inactiveOnly)
         response.trash?.selections = picked
         return response
-    }
-
-    /// What a trash run moved, recorded as a batch so `diskforecast purge` can name it later.
-    private func trashed(
-        _ report: Trasher.Report, freeBefore before: Int64, use: ActiveUse, inactiveOnly: Bool
-    ) -> CLIResponse {
-        var notes: [String] = []
-        let batch = TrashBatch(report: report, trashFolder: TrashBin(home: scan.home).folder)
-        if let batch {
-            do {
-                try batches.save(batch)
-            } catch {
-                notes.append("Couldn't record this batch, so it can't be purged by name: \(error.localizedDescription)")
-            }
-        }
-        if report.diskFull {
-            notes.append("The disk is too full to move anything more to the Trash. Purge a batch already in the "
-                + "Trash with diskforecast purge, or ask the user: deleting outright instead is their decision, "
-                + "made in \(Brand.name)'s Cleanup window.")
-        }
-        var trashed = CLITrashReport(
-            confirmed: true, paths: report.moved, bytes: report.movedBytes,
-            failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }, use: use,
-            inactiveOnly: inactiveOnly ? true : nil
-        )
-        trashed.batch = batch?.id
-        trashed.items = report.moved.compactMap { path in
-            report.inTrash[path].map { CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0) }
-        }
-        trashed.measuredFreedBytes = FreedSpace(estimate: nil, before: before, after: disk.freeBytes).gained
-        trashed.diskFull = report.diskFull ? true : nil
-        return CLIResponse(notes: notes, trash: trashed)
     }
 
     /// The cleanup entries `targets` name, and the parts of listed build folders, like .next/server,
@@ -276,6 +246,7 @@ final class CLICommands {
 
 // Answering cleanup, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
+
     /// The whole cleanup list, or with a query, just the part asked for.
     private func cleanup(_ query: CLICleanupQuery?) -> CLIResponse {
         guard scan.result != nil else { return notScannedYet() }
@@ -295,10 +266,11 @@ extension CLICommands {
             return use.blocked.first?.programs.first?.name
         }
         do {
-            let report = try CLICleanupReport(
+            var report = try CLICleanupReport(
                 items: scan.items, query: query, home: scan.home, scannedAt: scan.finishedAt,
                 scanning: scan.isScanning, inUse: inUse
             )
+            if query.target != nil { report.plan = try targetPlan(query, report: report, inUse: inUse) }
             return CLIResponse(notes: notes, cleanupReport: report)
         } catch {
             return CLIResponse(error: error.message)
@@ -367,10 +339,52 @@ extension CLICommands {
     }
 }
 
+// Reporting a trash run, kept out of the class body so it stays short; same file, so it shares the private state.
+extension CLICommands {
+    /// What a trash run moved, recorded as a batch so `diskforecast purge` can name it later.
+    private func trashed(
+        _ report: Trasher.Report, reclaim: CLIReclaimStep, use: ActiveUse, inactiveOnly: Bool
+    ) -> CLIResponse {
+        var notes: [String] = []
+        let batch = TrashBatch(report: report, trashFolder: TrashBin(home: scan.home).folder)
+        if let batch {
+            do {
+                try batches.save(batch)
+            } catch {
+                notes.append("Couldn't record this batch, so it can't be purged by name: \(error.localizedDescription)")
+            }
+        }
+        if report.diskFull {
+            notes.append("The disk is too full to move anything more to the Trash. Purge a batch already in the "
+                + "Trash with diskforecast purge, or ask the user: deleting outright instead is their decision, "
+                + "made in \(Brand.name)'s Cleanup window.")
+        }
+        var trashed = CLITrashReport(
+            confirmed: true, paths: report.moved, bytes: report.movedBytes,
+            failed: report.failed.map { CLITrashFailure(path: $0.path, reason: $0.reason) }, use: use,
+            inactiveOnly: inactiveOnly ? true : nil
+        )
+        trashed.batch = batch?.id
+        trashed.items = report.moved.compactMap { path in
+            report.inTrash[path].map { CLITrashedItem(path: path, trashPath: $0, bytes: report.movedSizes[path] ?? 0) }
+        }
+        trashed.measuredFreedBytes = FreedSpace(
+            estimate: nil, before: reclaim.freeBytesBefore, after: reclaim.freeBytesAfter
+        ).gained
+        trashed.freeBytesBefore = reclaim.freeBytesBefore
+        trashed.freeBytesAfter = reclaim.freeBytesAfter
+        trashed.reclaim = recordCleanup(reclaim, batch: batch?.id, items: report.moved.count)
+        trashed.diskFull = report.diskFull ? true : nil
+        return CLIResponse(notes: notes, trash: trashed)
+    }
+}
+
 // Capabilities and reclaim, kept out of the class body so it stays short; same file, so it shares the private state.
 extension CLICommands {
-    /// `capabilities` and `reclaim`.
+    /// `capabilities`, `reclaim`, `usage`, and `cloud-storage`.
     private func maintenance(_ request: CLIRequest) async -> CLIResponse {
+        if request.action == .usage { return await usage(outside: request.outside ?? false) }
+        if request.action == .cloudStorage { return await cloudStorage() }
         guard request.action == .reclaim else {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             var response = CLIResponse()

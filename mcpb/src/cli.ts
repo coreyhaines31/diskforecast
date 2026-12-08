@@ -16,7 +16,7 @@ const TIMEOUT_MS = 75_000;
 const MAX_OUTPUT_CHARS = 200_000;
 
 // Only these subcommands can ever be spawned. trash, undo, scan, and open change things or start work.
-const ALLOWED_COMMANDS = new Set(["status", "changes", "cleanup"]);
+const ALLOWED_COMMANDS = new Set(["status", "changes", "cleanup", "usage"]);
 
 type RunResult = { ok: true; text: string } | { ok: false; text: string };
 

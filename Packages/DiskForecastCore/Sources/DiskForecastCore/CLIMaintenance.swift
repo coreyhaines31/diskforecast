@@ -72,6 +72,10 @@ public struct CLIMaintenance: Codable, Equatable, Sendable {
         case .useTool(let tool):
             if tool == "docker" {
                 self = Self.docker(bytes: item.bytes)
+            } else if tool == "simctl" {
+                self = Self.simulators(bytes: item.bytes)
+            } else if tool == "prisma" {
+                self = Self.prismaDev(bytes: item.bytes)
             } else if let cache = ToolCache.all.first(where: { $0.id == item.id }) {
                 self = Self.toolCache(cache, id: item.id, bytes: item.bytes)
             } else {
@@ -306,15 +310,20 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
             Operation(name: "status", usage: "diskforecast status [--need <size>] [--json]"),
             Operation(name: "changes", usage: "diskforecast changes [--days 7] [--json]"),
             Operation(name: "cleanup", usage: "diskforecast cleanup [--summary] [--group <g>] [--id <id>] "
-                + "[--path <dir>] [--min-size <size>] [--eligible] [--limit <n>] [--cursor <c>] "
-                + "[--candidate <id>] [--json]"),
+                + "[--path <dir>] [--min-size <size>] [--older-than <days>] [--eligible] [--limit <n>] [--cursor <c>] "
+                + "[--candidate <id>] [--by-repository] "
+                + "[--target <size> [--reserve <size>] [--include models,builds]] [--json]"),
             Operation(name: "capabilities", usage: "diskforecast capabilities [--json]"),
+            Operation(name: "usage", usage: "diskforecast usage [--outside] [--json]"),
+            Operation(name: "cloud-storage", usage: "diskforecast cloud-storage [--json]"),
             Operation(name: "scan", usage: "diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] "
                 + "[--jsonl] [--cancel] [<id or path>...] [--json]", changesThings: true),
-            Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]",
+            Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--inactive-only] "
+                + "[--estimate-recovery] [--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "undo", usage: "diskforecast undo [--json]", changesThings: true),
-            Operation(name: "purge", usage: "diskforecast purge <batch> [--yes] [--json]",
+            Operation(name: "purge", usage: "diskforecast purge <batch> [--yes] [--target <size> [--reserve <size>]] "
+                + "[--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "reclaim", usage: "diskforecast reclaim <id> [--yes] [--json]",
                       changesThings: true, needsConfirmation: true),

@@ -12,6 +12,7 @@ func describe(_ report: CLITrashReport) -> String {
         lines.append("Would move \(Bytes.format(report.bytes)) to the Trash:")
     }
     lines += report.paths.map { "  " + shortened($0) }
+    lines += report.reclaim?.lines ?? []
     for picked in report.selections ?? [] {
         lines.append("Picked \(Bytes.format(picked.bytes)) of the \(Bytes.format(picked.withinBytes)) in "
             + shortened(picked.within))
@@ -30,6 +31,10 @@ func describe(_ report: CLITrashReport) -> String {
     if !report.failed.isEmpty {
         lines.append("Couldn't move \(report.failed.count):")
         lines += report.failed.map { "  \(shortened($0.path)): \($0.reason)" }
+    }
+    if let recovery = report.recovery {
+        lines.append("If deleted from the Trash (the size above is what the cleanup list attributes):")
+        lines += recovery.explanation.map { "  " + $0 }
     }
     if !report.confirmed { lines.append("Run it again with --yes to move them.") }
     if let batch = report.batch {

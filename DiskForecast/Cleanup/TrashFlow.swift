@@ -58,19 +58,27 @@ enum TrashFlow {
         scan.activity = activity(entries, permanently: permanently)
         disk.refresh()
         let before = disk.freeBytes
+        let measuredBefore = Date()
         Task {
             let report = await Task.detached(priority: .userInitiated) {
                 trasher.trash(entries, permanently: permanently)
             }.value
-            scan.activity = nil
             if !permanently { TrashHistory.record(report, trasher: trasher) }
             scan.remove(Set(report.moved))
-            disk.refresh()
-            scan.measureTrash()
-            // Only deleting frees anything; what moved to the Trash still takes its space.
-            let freed = permanently && !report.moved.isEmpty
-                ? FreedSpace(estimate: report.movedBytes, before: before, after: disk.freeBytes) : nil
-            showResult(report, freed: freed, of: entries, scan: scan, disk: disk)
+            let (after, settled) = await disk.freeBytesAfter(
+                removing: permanently ? report.movedBytes : 0, before: before
+            )
+            let measuredAfter = Date()
+            let reclaim = CLIReclaimStep(
+                run: report, of: entries, freeBefore: (before, measuredBefore), freeAfter: (after, measuredAfter),
+                pendingTrashBytes: await scan.measureTrashNow(), settled: settled
+            )
+            disk.recordRecovered(reclaim.recoveredBytes)
+            scan.activity = nil
+            if !report.moved.isEmpty {
+                AppDelegate.timeline.update { $0.recordCleanup(reclaim, source: "app", items: report.moved.count) }
+            }
+            showResult(report, reclaim: reclaim, of: entries, scan: scan, disk: disk)
         }
     }
 
@@ -85,10 +93,11 @@ enum TrashFlow {
     }
 
     private static func showResult(
-        _ report: Trasher.Report, freed: FreedSpace?, of entries: [CleanupEntry], scan: ScanModel, disk: DiskStatus
+        _ report: Trasher.Report, reclaim: CLIReclaimStep, of entries: [CleanupEntry], scan: ScanModel,
+        disk: DiskStatus
     ) {
         let done = NSAlert()
-        (done.messageText, done.informativeText) = resultText(report, freed: freed)
+        (done.messageText, done.informativeText) = resultText(report, reclaim: reclaim)
         var buttons: [String]
         if report.diskFull {
             buttons = ["Delete Instead", "Empty Trash…", "Done"]
@@ -130,8 +139,12 @@ enum TrashFlow {
     }
 
     private static func resultText(
-        _ report: Trasher.Report, freed: FreedSpace?
+        _ report: Trasher.Report, reclaim: CLIReclaimStep
     ) -> (title: String, details: String) {
+        // Only deleting frees anything; what moved to the Trash still takes its space.
+        let freed = report.deleted && !report.moved.isEmpty
+            ? FreedSpace(estimate: report.movedBytes, before: reclaim.freeBytesBefore, after: reclaim.freeBytesAfter)
+            : nil
         let amount = Bytes.format(report.movedBytes)
         let title: String
         var details: [String] = []
@@ -153,6 +166,7 @@ enum TrashFlow {
             let verb = report.deleted ? "delete" : "move"
             details.append("Couldn't \(verb) \(report.failed.count):\n" + report.failureLines().joined(separator: "\n"))
         }
+        if !report.moved.isEmpty { details.append(reclaim.dialogLines.joined(separator: "\n")) }
         return (title, details.joined(separator: "\n\n"))
     }
 
@@ -291,27 +305,52 @@ extension TrashFlow {
         _ contents: [TrashBin.Item], held: Int64?, scan: ScanModel, disk: DiskStatus, onEmptied: ((Int64) -> Void)?
     ) {
         let bin = TrashBin(home: scan.home)
+        disk.refresh()
         let before = disk.freeBytes
+        let measuredBefore = Date()
         scan.activity = "Emptying the Trash…"
         Task {
             let report = await Task.detached(priority: .userInitiated) {
                 // Asked again now, in case an app was quit while the confirmation was open.
                 bin.empty(contents, openFiles: .current())
             }.value
-            scan.activity = nil
             TrashHistory.clear()
-            disk.refresh()
-            scan.measureTrash()
+            // Emptying doesn't size each item, so a full empty expects what the Trash held.
+            let expected = report.failed.isEmpty && !report.moved.isEmpty ? held ?? 0 : 0
+            let (after, settled) = await disk.freeBytesAfter(removing: expected, before: before)
+            let measuredAfter = Date()
+            let pending = await scan.measureTrashNow()
+            scan.activity = nil
             // What stayed in the Trash still counts in `held`, so the comparison only runs when it all went.
             let estimate = report.failed.isEmpty ? held : nil
-            let freed = FreedSpace(estimate: estimate, before: before, after: disk.freeBytes)
-            if !report.moved.isEmpty { onEmptied?(held ?? freed.gained) }
+            let freed = FreedSpace(estimate: estimate, before: before, after: after)
+            // What left the Trash, from its size before and after; what's left is what stayed.
+            let reclaim = held.map { held in
+                CLIReclaimStep(
+                    phase: .emptyTrash, estimatedBytes: held, blockedBytes: min(held, pending ?? 0),
+                    removedBytes: max(0, held - (pending ?? 0)), freeBytesBefore: before, freeBytesAfter: after,
+                    measuredBefore: measuredBefore, measuredAfter: measuredAfter, pendingTrashBytes: pending,
+                    settled: settled
+                )
+            }
+            disk.recordRecovered(reclaim?.recoveredBytes ?? 0)
+            if !report.moved.isEmpty {
+                onEmptied?(held ?? freed.gained)
+                if let reclaim {
+                    AppDelegate.timeline.update {
+                        $0.recordCleanup(reclaim, source: "app", items: report.moved.count)
+                    }
+                }
+            }
             let done = NSAlert()
             done.messageText = !report.moved.isEmpty ? "Emptied the Trash" : "The Trash wasn't emptied"
             var details = freed.gained > 0 || freed.fellShort ? [freed.summary] : []
             if !report.failed.isEmpty {
                 let lines = report.failureLines().joined(separator: "\n")
                 details.append("Left \(report.failed.count) in the Trash:\n" + lines)
+            }
+            if let reclaim, !report.moved.isEmpty {
+                details.append(reclaim.dialogLines.joined(separator: "\n"))
             }
             done.informativeText = details.joined(separator: "\n\n")
             done.runModal()

@@ -30,6 +30,10 @@ struct CLIArgumentsTests {
             CLIRequest(action: .trash, targets: ["agent-leftovers"], confirmed: false, inactiveOnly: true), json: true
         ))
         #expect(throws: CLIUsageError.self) { try parse("cleanup --inactive-only") }
+        var estimating = CLIRequest(action: .trash, targets: ["stale-builds"], confirmed: false)
+        estimating.estimateRecovery = true
+        #expect(try parse("trash stale-builds --estimate-recovery") == .send(estimating, json: false))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --estimate-recovery") }
     }
 
     @Test func purgeOnlyPreviewsWithoutYes() throws {
@@ -56,6 +60,14 @@ struct CLIArgumentsTests {
         #expect(try parse("cleanup --candidate a:1,b:2") == .send(
             CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(candidates: ["a:1", "b:2"])), json: false
         ))
+        #expect(try parse("cleanup --older-than 30d") == .send(
+            CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(olderThanDays: 30)), json: false
+        ))
+        #expect(try parse("cleanup --older-than 7") == .send(
+            CLIRequest(action: .cleanup, cleanupQuery: CLICleanupQuery(olderThanDays: 7)), json: false
+        ))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --older-than 0d") }
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --older-than old") }
         #expect(throws: CLIUsageError.self) { try parse("cleanup --limit 0") }
         #expect(throws: CLIUsageError.self) { try parse("cleanup --min-size lots") }
         #expect(throws: CLIUsageError.self) { try parse("cleanup --group all") }

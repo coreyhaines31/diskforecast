@@ -85,7 +85,11 @@ server.registerTool(
       "The full list can be long. Pass any option below to get a bounded cleanupReport instead: total and matched " +
       "counts and bytes, per-group and per-item totals, and one page of candidates (largest first, each with a " +
       "stable id), with omitted and nextCursor saying what's left. stale and nextAction say when to rescan. " +
-      "Start with summary: true, then narrow by path, group, id, or minBytes.",
+      "Start with summary: true, then narrow by path, group, id, or minBytes. " +
+      "For 'how do I get to 100 GB free?', pass targetBytes (and reserveBytes): the cleanupReport then carries a " +
+      "plan, an exact selection of candidate ids expected to reach it, cheapest to get back first, with what each " +
+      "costs, what running programs hold, what overlaps or shares storage, and the decisions only the person can " +
+      "make. It never chooses their own files and changes nothing.",
     inputSchema: {
       summary: z.boolean().optional().describe("Only totals per group and item, no paths."),
       groups: z.array(z.enum(["safeToClear", "worthALook"])).optional().describe("Only these groups."),
@@ -96,10 +100,33 @@ server.registerTool(
       limit: z.number().int().min(1).max(1000).optional().describe("Candidates per page, 1-1000. Default 50."),
       cursor: z.string().min(1).optional().describe("nextCursor from the previous page."),
       candidates: z.array(z.string().min(1)).max(100).optional().describe("Fetch these candidate ids only."),
+      targetBytes: z.number().int().min(1).optional().describe("Plan a selection that reaches this free space."),
+      reserveBytes: z.number().int().min(1).optional().describe("With targetBytes: extra room on top of it."),
+      include: z.array(z.enum(["models", "builds"])).optional()
+        .describe("With targetBytes: also let the plan choose downloadable models or recent build folders."),
     },
     annotations: { ...readOnly, title: "What can be cleaned up" },
   },
   async (input) => respond(cleanupArgs(input)),
+);
+
+server.registerTool(
+  "disk_usage",
+  {
+    title: "What the whole disk's used space is made of",
+    description:
+      "Used space reconciled from the startup disk's APFS container down, for 'what's taking the rest of my disk?'. " +
+      "categories add up to usedBytes exactly: measured folders (home, Applications, with measuredAt), the other APFS " +
+      "volumes (System, Preboot, Recovery, VM) as APFS counts them, container overhead, a negative overlap when " +
+      "measured folders share storage, and unexplainedBytes, the rest of the Data volume (not a sign of junk). " +
+      "notCounted lists what isn't measured, with no bytes added: folders excluded on purpose (like " +
+      "~/Library/CloudStorage), folders that couldn't be read (deniedFolders), places outside home not measured, " +
+      "and mounted file systems such as simulator runtimes, counted where their backing files are. Each has scope, " +
+      "source, permission, and uncertainty; permissions explains app versus shell Full Disk Access. Read-only.",
+    inputSchema: {},
+    annotations: { ...readOnly, title: "What the whole disk's used space is made of" },
+  },
+  async () => respond(["usage"]),
 );
 
 type CleanupInput = {
@@ -112,6 +139,9 @@ type CleanupInput = {
   limit?: number;
   cursor?: string;
   candidates?: string[];
+  targetBytes?: number;
+  reserveBytes?: number;
+  include?: string[];
 };
 
 // Turns the tool's options into diskforecast cleanup flags. With none, it asks for the full list as before.
@@ -126,6 +156,11 @@ export function cleanupArgs(input: CleanupInput): string[] {
   if (input.limit) args.push("--limit", String(input.limit));
   if (input.cursor) args.push("--cursor", input.cursor);
   if (input.candidates?.length) args.push("--candidate", input.candidates.join(","));
+  if (input.targetBytes) {
+    args.push("--target", `${input.targetBytes}B`);
+    if (input.reserveBytes) args.push("--reserve", `${input.reserveBytes}B`);
+    if (input.include?.length) args.push("--include", input.include.join(","));
+  }
   return args;
 }
 

@@ -3,6 +3,7 @@ import DiskForecastCore
 /// A filtered or paged part of the cleanup list: what matched out of the whole, this page, and how
 /// to get the rest.
 func describe(_ report: CLICleanupReport) -> String {
+    if let plan = report.plan { return describe(plan) }
     var lines = ["Matched \(Bytes.format(report.matched.bytes)) in \(report.matched.candidates) of "
         + "\(report.total.candidates) entries (\(Bytes.format(report.total.bytes)) on the whole list)."]
     for item in report.items {
@@ -20,7 +21,11 @@ func describe(_ report: CLICleanupReport) -> String {
     if let missing = report.missing {
         lines.append("Not on the list now: \(missing.joined(separator: ", "))")
     }
-    if report.omitted > 0 {
+    if let repositories = report.repositories {
+        lines.append("")
+        lines.append(describe(repositories))
+    }
+    if report.omitted > 0, report.repositories == nil {
         lines.append(report.nextCursor.map { "\(report.omitted) more. Next page: --cursor \($0)" }
             ?? "\(report.omitted) more not listed. Leave out --summary to list them.")
     }

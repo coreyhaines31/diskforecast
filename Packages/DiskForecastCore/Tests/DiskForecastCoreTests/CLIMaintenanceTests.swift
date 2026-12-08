@@ -97,7 +97,7 @@ struct CLICapabilitiesTests {
         // diskforecast purge <batch> deletes a named trash batch, so the command can purge.
         #expect(capabilities.trashPurge)
         let purge = try #require(capabilities.operations.first { $0.name == "purge" })
-        #expect(purge.usage == "diskforecast purge <batch> [--yes] [--json]")
+        #expect(purge.usage == "diskforecast purge <batch> [--yes] [--target <size> [--reserve <size>]] [--json]")
         #expect(purge.changesThings && purge.needsConfirmation)
         let names = capabilities.operations.map(\.name)
         #expect(Set(["status", "cleanup", "trash", "reclaim", "capabilities"]).isSubset(of: Set(names)))
@@ -105,7 +105,7 @@ struct CLICapabilitiesTests {
         #expect(confirmed.sorted() == ["purge", "reclaim", "trash"])
         // Every request the app takes is listed, so nothing it supports goes unmentioned.
         let actions = ["status", "changes", "cleanup", "scan", "trash", "undo", "open", "capabilities", "reclaim",
-                       "purge"]
+                       "purge", "usage", "cloud-storage"]
         for action in actions { #expect(CLIRequest.Action(rawValue: action) != nil && names.contains(action)) }
     }
 

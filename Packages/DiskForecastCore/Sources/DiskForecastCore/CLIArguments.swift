@@ -3,8 +3,8 @@ import Foundation
 /// What the `diskforecast` command was asked to do.
 public enum CLICommand: Equatable, Sendable {
     /// `wait`: for scan, keep going until the scan finishes. `needBytes`: for status, check
-    /// there's room for that much.
-    case send(CLIRequest, json: Bool, wait: Bool = false, needBytes: Int64? = nil)
+    /// there's room for that much. `target`: for purge, say how far free space is from it after.
+    case send(CLIRequest, json: Bool, wait: Bool = false, needBytes: Int64? = nil, target: CLIFreeSpaceTarget? = nil)
     /// `scan` with --timeout, --job, or --jsonl: start a scan, or follow `job` without starting one,
     /// and wait up to `timeout` seconds (nil for the usual half hour). `jsonl` prints a line per update.
     case watchScan(job: String?, timeout: TimeInterval?, json: Bool, jsonl: Bool)
@@ -40,13 +40,14 @@ public enum CLIArguments {
             try options.parse(allowing: ["--wait", "--timeout", "--job", "--jsonl", "--cancel"])
             return try scan(options)
         case "trash":
-            try options.parse(allowing: ["--yes", "--inactive-only"])
+            try options.parse(allowing: ["--yes", "--inactive-only", "--estimate-recovery"])
             guard !options.positionals.isEmpty else {
                 throw CLIUsageError("Name what to move, like: diskforecast trash xcode-derived-data")
             }
-            let request = CLIRequest(
+            var request = CLIRequest(
                 action: .trash, targets: options.positionals, confirmed: options.yes, inactiveOnly: options.inactiveOnly
             )
+            request.estimateRecovery = options.estimateRecovery
             return .send(request, json: options.json)
         case "open":
             try options.parse()
@@ -65,13 +66,14 @@ public enum CLIArguments {
             let query = try CLICleanupQuery(options: options.values)
             return .send(CLIRequest(action: .cleanup, cleanupQuery: query), json: options.json)
         case "purge":
-            try options.parse(allowing: ["--yes"])
+            try options.parse(allowing: ["--yes", "--target", "--reserve"])
             guard options.positionals.count == 1, TrashBatch.isValidID(options.positionals[0]) else {
                 throw CLIUsageError("Name one trash batch, like: diskforecast purge 20261207-143012-3fa9c1. "
                     + "diskforecast trash --yes prints the batch it made.")
             }
             let request = CLIRequest(action: .purge, confirmed: options.yes, batch: options.positionals[0])
-            return .send(request, json: options.json)
+            let target = try CLIFreeSpaceTarget(options: options.values, allowInclude: false)
+            return .send(request, json: options.json, target: target)
         default:
             return try maintenance(name, options)
         }
@@ -92,6 +94,14 @@ public enum CLIArguments {
             }
             return .send(CLIRequest(action: .reclaim, targets: options.positionals, confirmed: options.yes),
                          json: options.json)
+        case "usage":
+            try options.parse(allowing: ["--outside"])
+            try options.noPositionals()
+            return .send(CLIRequest(action: .usage, outside: options.outside ? true : nil), json: options.json)
+        case "cloud-storage":
+            try options.parse()
+            try options.noPositionals()
+            return .send(CLIRequest(action: .cloudStorage), json: options.json)
         default:
             throw CLIUsageError("Unknown command: \(name)")
         }
@@ -133,12 +143,14 @@ public enum CLIArguments {
         var yes = false
         /// Nil unless asked for, so requests stay as they were without it.
         var inactiveOnly: Bool?
+        var estimateRecovery: Bool?
         var days: Int?
         var need: Int64?
         var timeout: TimeInterval?
         var job: String?
         var jsonl = false
         var cancel = false
+        var outside = false
         /// Options added later, by name: what followed each, or "" for one that takes nothing.
         var values: [String: [String]] = [:]
 
@@ -158,7 +170,9 @@ public enum CLIArguments {
                     throw CLIUsageError("Unknown option for \(command): \(argument)")
                 }
                 switch argument {
-                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel": turnOn(argument)
+                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel", "--outside",
+                     "--estimate-recovery":
+                    turnOn(argument)
                 case "--days", "--need", "--timeout", "--job": try parseValue(of: argument)
                 default: try collect(argument)
                 }
@@ -173,6 +187,8 @@ public enum CLIArguments {
             case "--yes": yes = true
             case "--inactive-only": inactiveOnly = true
             case "--jsonl": jsonl = true
+            case "--outside": outside = true
+            case "--estimate-recovery": estimateRecovery = true
             default: cancel = true
             }
         }
@@ -240,7 +256,10 @@ public enum CLITrashTargets {
                 matched = [(item, item.entries)]
             } else {
                 matched = items.compactMap { item in
-                    let found = item.entries.filter { $0.path == trimmed }
+                    // A candidate ID from diskforecast cleanup names one entry, like a path does.
+                    let found = item.entries.filter {
+                        $0.path == trimmed || CLICleanupReport.candidateID(item: item.id, path: $0.path) == target
+                    }
                     return found.isEmpty ? nil : (item, found)
                 }
             }

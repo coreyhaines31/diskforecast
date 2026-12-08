@@ -9,6 +9,9 @@ public struct FolderSnapshot: Codable, Sendable, Equatable {
 
     /// Start of the day the scan finished.
     public var day: Date
+    /// When free space was read for this snapshot. Nil in snapshots saved before it was recorded,
+    /// which only know their day.
+    public var measuredAt: Date?
     /// Everything the scan measured under the home folder.
     public var homeBytes: Int64
     /// Free space on the disk when the scan finished.
@@ -57,6 +60,7 @@ public struct FolderSnapshot: Codable, Sendable, Equatable {
             day: calendar.startOfDay(for: date), homeBytes: tree.totalSize, freeBytes: freeBytes, folders: folders,
             systemData: systemData, unmeasured: Set(relative).sorted()
         )
+        measuredAt = date
     }
 
     /// Whether the folder is absent because the scan didn't read it or a folder around it. An

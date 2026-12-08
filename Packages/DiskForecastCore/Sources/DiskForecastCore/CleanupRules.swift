@@ -14,7 +14,7 @@ extension CleanupCatalog {
     /// Most specific first, so a broad rule (like everything in Downloads) never lists what a
     /// specific one (like a disk image in Downloads) already explained.
     var rules: [CleanupRule] {
-        [
+        var all: [CleanupRule] = [
             CleanupRule(
                 id: "stale-builds", title: "Build folders in old projects",
                 explanation: "node_modules, build, and package folders in projects you haven't changed in "
@@ -67,6 +67,15 @@ extension CleanupCatalog {
                 group: .worthALook
             ) { catalog, scan in catalog.children(of: ".cache/huggingface/hub", in: scan) { $0.hasPrefix(".") } },
             CleanupRule(
+                id: "cotypist-models", title: "Cotypist models",
+                explanation: "Language models Cotypist downloaded to suggest text as you type, each listed by "
+                    + "name. Each is a download of a gigabyte or more: to get one back, choose it again in "
+                    + "Cotypist's settings and it downloads again. Disk Forecast can't tell which model Cotypist "
+                    + "has selected, so only remove ones you've switched away from; one Cotypist has open stays "
+                    + "where it is. Cotypist's settings and history aren't touched.",
+                group: .worthALook
+            ) { catalog, scan in catalog.cotypistModels(scan) },
+            CleanupRule(
                 id: "screen-recordings", title: "Screen recordings",
                 explanation: "Screen and audio history that Screenpipe or Rewind records so you can search it. "
                     + "Moving it to the Trash erases that history, so quit the app first. Lowering the app's "
@@ -79,6 +88,16 @@ extension CleanupCatalog {
                 ]
                 return apps.map { CleanupCatalog.Candidate(path: catalog.path($0.0), name: $0.1) }
             },
+            CleanupRule(
+                id: "dayflow", title: "Dayflow recordings",
+                explanation: "Screen recordings and timelapses Dayflow keeps so you can look back at your day, one "
+                    + "entry per day. Moving a day to the Trash erases the video you can watch and search back "
+                    + "through for it. Its timeline cards stay, but Dayflow's database still points at the missing "
+                    + "files, so those cards show no video. Lowering the Recordings or Timelapses limit in Dayflow's "
+                    + "Settings › Storage removes the oldest days Dayflow's own way. Today's recordings and Dayflow's "
+                    + "database, backups, and settings aren't listed.",
+                group: .worthALook
+            ) { catalog, scan in catalog.dayflowRecordings(scan) },
             CleanupRule(
                 id: "screen-studio", title: "Screen Studio projects",
                 explanation: "Each project keeps its raw screen, camera, and microphone recordings so you can "
@@ -195,6 +214,13 @@ extension CleanupCatalog {
                 group: .safeToClear
             ) { catalog, _ in catalog.fixed(["Library/Developer/CoreSimulator/Caches"]) },
             CleanupRule(
+                id: "simulator-devices", title: "Simulators",
+                explanation: "Each simulator's installed apps and their data. Delete the ones you don't use with "
+                    + "simctl from System Data, which shows when each was last used and keeps any that's running. "
+                    + "Runtimes and the caches CoreSimulator shares are listed there separately.",
+                group: .worthALook, action: .useTool("simctl")
+            ) { catalog, scan in catalog.simulatorDevices(scan) },
+            CleanupRule(
                 id: "xcode-archives", title: "Xcode archives",
                 explanation: "Builds you archived for release. Keep the ones you still need to read crash reports for.",
                 group: .worthALook
@@ -251,7 +277,8 @@ extension CleanupCatalog {
             ) { catalog, _ in catalog.fixed(["go/pkg/mod"]) },
             CleanupRule(
                 id: "disk-images", title: "Disk images and installers",
-                explanation: "DMG, ISO, and PKG files. Once an app is installed, its installer is usually not needed.",
+                explanation: "DMG, ISO, and PKG files. Once an app is installed, its installer is usually not needed. "
+                    + "Disk images an app or tool runs from, like a virtual machine's or a simulator's, aren't listed.",
                 group: .worthALook
             ) { catalog, scan in catalog.diskImages(scan) },
             CleanupRule(
@@ -260,6 +287,14 @@ extension CleanupCatalog {
                     + "space with Docker's own cleanup in System Data, not by deleting the file.",
                 group: .worthALook, action: .useTool("docker")
             ) { catalog, _ in catalog.fixed(["Library/Containers/com.docker.docker/Data/vms"]) },
+            CleanupRule(
+                id: "prisma-dev-data", title: "Prisma development databases",
+                explanation: "Data local Prisma development services (prisma dev) keep in a SQLite database. "
+                    + "It's database state, not a cache: removing it loses that service's data. prisma dev rm "
+                    + "removes a stopped service's data after asking. Deleting streams or shortening their "
+                    + "retention doesn't shrink the file until it's compacted, a separate step.",
+                group: .worthALook, action: .useTool("prisma")
+            ) { catalog, scan in catalog.prismaDevServices(scan) },
             CleanupRule(
                 id: "virtual-machines", title: "Virtual machines",
                 explanation: "Whole computers saved as files by Parallels, UTM, or VMware. Each is usually "
@@ -298,6 +333,16 @@ extension CleanupCatalog {
                 group: .worthALook
             ) { catalog, scan in catalog.worktrees(scan, finished: false) },
             CleanupRule(
+                id: "cursor-snapshots", title: "Cursor snapshots",
+                explanation: "Copies of your projects that Cursor keeps for its Agent, by project or store, with "
+                    + "when each last changed. They aren't a cache: they can hold the checkpoints that restore "
+                    + "earlier states of an Agent chat's edits, and uploads Cursor hasn't finished. What removing "
+                    + "one loses isn't known for sure, so Disk Forecast only explains them and doesn't move them "
+                    + "to the Trash. Cursor manages this storage itself, and its updates have added limits to it. "
+                    + "Your code, settings, sign-ins, and chats aren't here.",
+                group: .worthALook, action: .useApp(name: "Cursor", bundleID: "com.todesktop.230313mzl4w4u92")
+            ) { catalog, scan in catalog.cursorSnapshots(scan) },
+            CleanupRule(
                 id: "orphaned-workspaces", title: "Editor data for deleted projects",
                 explanation: "What VS Code, Cursor, and similar editors saved about projects that are no longer on "
                     + "your Mac, like open tabs and, in Cursor, chat history.",
@@ -333,12 +378,14 @@ extension CleanupCatalog {
                     + "size is what removing it frees. Copies that share their storage, as copies Finder makes "
                     + "on the same disk do, cost nothing and aren't listed.",
                 group: .worthALook, minimumBytes: CleanupCatalog.minimumDuplicateBytes
-            ) { catalog, scan in catalog.duplicateFolders(scan) },
-            CleanupRule(
-                id: "downloads", title: "Big downloads",
-                explanation: "Large files and folders in Downloads. Most were needed once.",
-                group: .worthALook, minimumBytes: CleanupCatalog.minimumDownloadBytes
-            ) { catalog, scan in catalog.downloads(scan) }
+            ) { catalog, scan in catalog.duplicateFolders(scan) }
         ]
+        all += screenCaptureRules
+        all.append(CleanupRule(
+            id: "downloads", title: "Big downloads",
+            explanation: "Large files and folders in Downloads. Most were needed once.",
+            group: .worthALook, minimumBytes: CleanupCatalog.minimumDownloadBytes
+        ) { catalog, scan in catalog.downloads(scan) })
+        return all
     }
 }

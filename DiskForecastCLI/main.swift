@@ -9,15 +9,19 @@ Usage:
   diskforecast status [--need <size>] [--json]
   diskforecast changes [--days 7] [--json]
   diskforecast cleanup [--summary] [--group <g>] [--id <id>] [--path <dir>] [--min-size <size>]
-                       [--eligible] [--limit <n>] [--cursor <c>] [--candidate <id>] [--json]
+                       [--older-than <days>] [--eligible] [--limit <n>] [--cursor <c>]
+                       [--candidate <id>] [--by-repository] [--json]
+  diskforecast cleanup --target <size> [--reserve <size>] [--include models,builds] [--json]
   diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] [--jsonl] [--json]
   diskforecast scan --cancel [--json]
   diskforecast scan <id or path>... [--json]
-  diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]
+  diskforecast trash <id or path>... [--yes] [--inactive-only] [--estimate-recovery] [--json]
   diskforecast undo [--json]
-  diskforecast purge <batch> [--yes] [--json]
+  diskforecast purge <batch> [--yes] [--target <size> [--reserve <size>]] [--json]
   diskforecast reclaim <id> [--yes] [--json]
   diskforecast capabilities [--json]
+  diskforecast usage [--outside] [--json]
+  diskforecast cloud-storage [--json]
   diskforecast open forecast|cleanup|system-data|settings
 
 Commands:
@@ -30,27 +34,47 @@ Commands:
             the part that matched, and one page of entries (50 by default), each with a stable
             candidate ID. --summary leaves out paths, --eligible keeps only what trash can move
             now, --cursor gets the next page, and --candidate fetches entries by ID.
+            --older-than 30d keeps only entries known to be that old, like old screenshots.
+            --by-repository groups build and dependency folders by repository (as git
+            says, not by folder name), checkout or worktree, and the folder holding it,
+            with what extra checkouts repeat, paged by repository.
+            --target 100GB plans an exact selection that's expected to bring free space up to
+            100 GB (plus --reserve), from what the other options match: candidate IDs, what
+            each costs to get back, what running programs hold, and what only you can decide.
+            It only chooses rebuildable output and dependencies (--include models,builds adds
+            those), never your own files, and changes nothing: it prints the commands to run.
   scan      Measure the home folder again. --wait waits for the scan to finish. Each scan has a job
             ID: --timeout 5m waits at most that long and exits 4 if it's still going, --job <id>
             follows that scan without starting another, and --jsonl prints a JSON line as it goes.
             --cancel stops it, keeping the last complete scan. With IDs or paths from the cleanup
             list, it measures just those again, in seconds, instead of the whole home folder.
-  trash     Move cleanup items (by ID) or entries (by path) to the Trash. Without --yes it
+  trash     Move cleanup items (by ID) or entries (by path or candidate ID) to the Trash. Without --yes it
             only shows what it would move. Only what's on the cleanup list can be moved,
             and nothing is deleted: you can put it all back until you empty the Trash.
             Anything a running program is using stays; --inactive-only moves just the
             rest, like the npx packages no MCP server is running from. Nothing is quit.
             A path inside a listed build folder picks just that part, like
             ~/code/app/.next/server while the dev server keeps .next/dev.
+            --estimate-recovery adds what deleting the selection would give back, apart
+            from its listed size: hard-linked files count only when every link is in it,
+            and space shared with APFS clones or held by local snapshots is marked as such.
   undo      Put back everything the last trash run moved, from here or the app.
   purge     Delete one trash batch from the Trash for good, by the batch ID trash --yes
             printed. Without --yes it only shows what it would delete. Nothing else in the
             Trash is touched, and it refuses if any item in the batch changed. Can't be undone.
+            --target 100GB also says how far free space is from that target afterwards.
   reclaim   Run the cleanup of an item whose own tool reclaims it, like pnpm store prune. Without
             --yes it only shows the command, what it needs, and what it removes and keeps. With
             --yes it runs that command (never through a shell) and measures what came back. It
             never starts Docker or anything else that isn't running.
   capabilities  The app's and this command's versions, and what they support.
+  usage     What the whole disk's used space is made of, reconciled from the APFS container: other
+            volumes, what was measured, and what's left unexplained, with what wasn't measured and
+            why. --outside also measures /Library, Homebrew, and other places outside the home
+            folder, which can take a few minutes. It only reads, and never asks for administrator access.
+  cloud-storage What ~/Library/CloudStorage holds, which scans skip: which folders a provider manages,
+            and what the rest store on this Mac, by app or project type. Reads only sizes and flags, so
+            nothing online-only is downloaded, and never moves anything here.
   open      Show one of Disk Forecast's windows.
 
 Exit status:
@@ -84,7 +108,10 @@ func send(_ request: CLIRequest) -> CLIResponse? {
     // Moving many things to the Trash can take a while, and comparing a copy of a big folder with its
     // original longer; a stuck app still can't hold this up forever.
     let trashing = (request.action == .trash || request.action == .purge) && request.confirmed == true
-    var timeout = timeval(tv_sec: trashing ? 1_800 : 60, tv_usec: 0)
+    // Measuring outside the home folder, or walking a big archive in cloud storage, reads a lot too.
+    let slow = trashing || (request.action == .usage && request.outside == true)
+        || request.action == .cloudStorage
+    var timeout = timeval(tv_sec: slow ? 1_800 : 60, tv_usec: 0)
     setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     guard var address = socketAddress() else { fail("The path to Disk Forecast's socket is too long.") }
@@ -163,6 +190,7 @@ func describe(_ status: CLIStatus) -> String {
     var lines = status.lowOnSpace ? ["Low on space."] : []
     lines.append(status.freeSpaceLine)
     lines.append(status.forecast)
+    lines += status.forecastEvidence?.notes ?? []
     if let low = status.notableLowToday {
         lines.append("Low today: \(Bytes.format(low)).")
     }
@@ -194,67 +222,6 @@ func describe(_ headroom: CLIHeadroom, scanning: Bool) -> String {
         lines.append("Safe to clear: \(Bytes.format(headroom.safeToClearBytes)). See it with: diskforecast cleanup")
     } else {
         lines.append("Nothing on the Safe to clear list right now.")
-    }
-    return lines.joined(separator: "\n")
-}
-
-func describe(_ changes: CLIChanges) -> String {
-    let format = Date.FormatStyle().month(.abbreviated).day()
-    var lines = ["What changed from \(changes.since.formatted(format)) to \(changes.until.formatted(format)):"]
-    func add(_ folders: [CLIFolderChange], depth: Int) {
-        for folder in folders {
-            let name = depth == 0 ? "~/" + folder.path : (folder.path as NSString).lastPathComponent
-            let note: String
-            let amount: String
-            if folder.listedForFirstMeasured {
-                note = folder.firstMeasured ? " (first measured)" : " (first measured inside)"
-                amount = Bytes.format(folder.firstMeasured ? folder.newBytes : folder.firstMeasuredBytes)
-            } else {
-                note = folder.oldBytes == 0 ? " (new)" : folder.newBytes == 0 ? " (gone)" : ""
-                amount = signed(folder.delta)
-            }
-            let size = amount.padding(toLength: 9, withPad: " ", startingAt: 0)
-            lines.append(String(repeating: "  ", count: depth + 1) + size + " " + name + note)
-            add(folder.children, depth: depth + 1)
-        }
-    }
-    let firstMeasured = changes.folders.filter(\.listedForFirstMeasured)
-    add(changes.folders.filter { !$0.listedForFirstMeasured }, depth: 0)
-    if abs(changes.outsideHomeBytes) >= 1_000_000_000 {
-        let size = signed(changes.outsideHomeBytes).padding(toLength: 9, withPad: " ", startingAt: 0)
-        lines.append("  \(size) Outside your home folder (System Data, other accounts, and apps)")
-    }
-    if lines.count == 1 { lines.append("  No folder changed by more than 500 MB.") }
-    if !firstMeasured.isEmpty || lines.contains(where: { $0.contains("(first measured") }) {
-        lines.append("")
-        lines.append(
-            "First measured: the earlier scan couldn't read these folders, for example while Full Disk Access "
-                + "was off, so their size isn't counted as growth."
-        )
-        add(firstMeasured, depth: 0)
-    }
-    if let gap = changes.freeSpaceGap {
-        lines.append("")
-        lines.append(gap)
-    }
-    if let keepsChanging = changes.keepsChanging {
-        lines.append("")
-        lines.append(describe(keepsChanging))
-    }
-    return lines.joined(separator: "\n")
-}
-
-/// Free space is swinging, so the folders that grew and shrank most from one scan to the next.
-func describe(_ keepsChanging: CLIKeepsChanging) -> String {
-    let format = Date.FormatStyle().month(.abbreviated).day()
-    let days = FolderChurns.days(from: keepsChanging.since, to: keepsChanging.until)
-    var lines = ["What keeps changing from \(keepsChanging.since.formatted(format)) to "
-        + "\(keepsChanging.until.formatted(format)) (free space is swinging):"]
-    for folder in keepsChanging.folders.map(\.churn) {
-        lines.append("  ~/\(folder.path): \(folder.summary(days: days))")
-        for inner in folder.inside {
-            lines.append("    \(inner.path.dropFirst(folder.path.count + 1)): \(inner.summary(days: days))")
-        }
     }
     return lines.joined(separator: "\n")
 }
@@ -335,6 +302,8 @@ func report(_ response: CLIResponse, json asJSON: Bool) -> Bool {
     if let trash = response.trash { sections.append(describe(trash)) }
     if let undo = response.undo { sections.append(describe(undo)) }
     sections += [response.purge.map(describe)].compactMap { $0 }
+    sections += [response.usage.map(describe)].compactMap { $0 }
+    sections += [response.cloudStorage.map(describe)].compactMap { $0 }
     sections += maintenanceSections(response)
     if !sections.isEmpty { print(sections.joined(separator: "\n\n")) }
     return succeeded
@@ -359,9 +328,10 @@ case .help:
     print(usage)
 case .version:
     print(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")
-case .send(let request, let json, let wait, let needBytes):
+case .send(let request, let json, let wait, let needBytes, let target):
     var response = sendLaunchingApp(request)
     checkVersions(&response, for: request)
+    checkTarget(&response, request: request, target: target)
     if let needBytes, let status = response.status {
         response.headroom = CLIHeadroom(neededBytes: needBytes, status: status)
     } else if needBytes != nil, response.error == nil {
