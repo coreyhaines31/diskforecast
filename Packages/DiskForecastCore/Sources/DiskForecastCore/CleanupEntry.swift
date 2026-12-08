@@ -19,11 +19,14 @@ public struct CleanupEntry: Sendable, Hashable, Identifiable {
     /// Whether it was listed as a git worktree with nothing left only in it. It's asked again
     /// before it goes.
     public let finishedWorktree: Bool
+    /// When it was made or last changed, whichever is earlier, for entries whose age is part of
+    /// why they're listed, like old screenshots. Nil when it wasn't looked up.
+    public let date: Date?
 
     public init(
         path: String, bytes: Int64, detail: String? = nil, name: String? = nil, companions: [String] = [],
         pullRequest: PullRequestState? = nil, original: String? = nil, rebuildable: ArtifactKind? = nil,
-        finishedWorktree: Bool = false
+        finishedWorktree: Bool = false, date: Date? = nil
     ) {
         self.path = path
         self.bytes = bytes
@@ -34,5 +37,6 @@ public struct CleanupEntry: Sendable, Hashable, Identifiable {
         self.original = original
         self.rebuildable = rebuildable
         self.finishedWorktree = finishedWorktree
+        self.date = date
     }
 }

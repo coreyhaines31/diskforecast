@@ -51,7 +51,7 @@ public enum CleanupRefresh {
                 return CleanupEntry(
                     path: entry.path, bytes: bytes, detail: entry.detail, name: entry.name,
                     companions: entry.companions, pullRequest: entry.pullRequest, original: entry.original,
-                    rebuildable: entry.rebuildable, finishedWorktree: entry.finishedWorktree
+                    rebuildable: entry.rebuildable, finishedWorktree: entry.finishedWorktree, date: entry.date
                 )
             }
             guard !entries.isEmpty else { return nil }
