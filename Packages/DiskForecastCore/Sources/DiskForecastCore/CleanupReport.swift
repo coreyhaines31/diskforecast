@@ -22,11 +22,14 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
     public var cursor: String?
     /// Candidate IDs to fetch, whatever the other filters say.
     public var candidates: [String]?
+    /// Plan a selection that reaches this free space, from what the other filters match. The answer
+    /// is a summary with a `plan`. Nil from commands older than this field.
+    public var target: CLIFreeSpaceTarget?
 
     public init(
         summaryOnly: Bool? = nil, groups: [String]? = nil, items: [String]? = nil, pathPrefix: String? = nil,
         minBytes: Int64? = nil, eligibleOnly: Bool? = nil, limit: Int? = nil, cursor: String? = nil,
-        candidates: [String]? = nil
+        candidates: [String]? = nil, target: CLIFreeSpaceTarget? = nil
     ) {
         self.summaryOnly = summaryOnly
         self.groups = groups
@@ -37,6 +40,7 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
         self.limit = limit
         self.cursor = cursor
         self.candidates = candidates
+        self.target = target
     }
 }
 
@@ -45,9 +49,9 @@ extension CLICleanupQuery {
     public static let switches: Set<String> = ["--summary", "--eligible"]
     /// `diskforecast cleanup` options that take a value. All but --path, --min-size, --limit, and
     /// --cursor can be given more than once, or take a comma-separated list.
-    public static let valueOptions: Set<String> = [
+    public static let valueOptions = Set([
         "--group", "--id", "--path", "--min-size", "--limit", "--cursor", "--candidate"
-    ]
+    ]).union(CLIFreeSpaceTarget.options)
 
     /// The query the options ask for, or nil when none was given, for the full list as before.
     public init?(options: [String: [String]]) throws(CLIUsageError) {
@@ -61,6 +65,7 @@ extension CLICleanupQuery {
             cursor: options["--cursor"]?.last, candidates: list("--candidate")
         )
         for name in groups ?? [] { _ = try CLICleanupReport.group(named: name) }
+        target = try CLIFreeSpaceTarget(options: options)
         if let size = options["--min-size"]?.last {
             guard let bytes = Bytes.parse(size) else {
                 throw CLIUsageError("--min-size needs a size, like --min-size 1GB or --min-size 500MB.")
@@ -108,6 +113,8 @@ public struct CLICleanupReport: Codable, Equatable, Sendable {
     public var nextCursor: String?
     /// Candidate IDs asked for that aren't on the list now.
     public var missing: [String]?
+    /// `--target`: the selection that reaches it. Nil without a target, and from older apps.
+    public var plan: CLITargetPlan?
 }
 
 public struct CLINextAction: Codable, Equatable, Sendable {
@@ -207,7 +214,7 @@ extension CLICleanupReport {
             candidates = matches.map { Self.candidate($0.0, $0.1, inUse: inUse) }
         } else {
             matches = try Self.filter(all, by: query, home: home, inUse: inUse)
-            if query.summaryOnly == true {
+            if query.summaryOnly == true || query.target != nil {
                 omitted = matches.count
             } else {
                 let page = try Self.page(matches, query: query, snapshot: snapshot, inUse: inUse)
@@ -269,7 +276,7 @@ extension CLICleanupReport {
     }
 
     /// Largest first, then by path and item, so pages are the same every time for one snapshot.
-    private static func filter(
+    static func filter(
         _ all: [(CleanupItem, CleanupEntry)], by query: CLICleanupQuery, home: String,
         inUse: (CleanupEntry) -> String?
     ) throws(CLIUsageError) -> [(CleanupItem, CleanupEntry)] {

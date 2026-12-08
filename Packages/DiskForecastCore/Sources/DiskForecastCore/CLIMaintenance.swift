@@ -307,14 +307,15 @@ public struct CLICapabilities: Codable, Equatable, Sendable {
             Operation(name: "changes", usage: "diskforecast changes [--days 7] [--json]"),
             Operation(name: "cleanup", usage: "diskforecast cleanup [--summary] [--group <g>] [--id <id>] "
                 + "[--path <dir>] [--min-size <size>] [--eligible] [--limit <n>] [--cursor <c>] "
-                + "[--candidate <id>] [--json]"),
+                + "[--candidate <id>] [--target <size> [--reserve <size>] [--include models,builds]] [--json]"),
             Operation(name: "capabilities", usage: "diskforecast capabilities [--json]"),
             Operation(name: "scan", usage: "diskforecast scan [--wait] [--timeout <90s|5m>] [--job <id>] "
                 + "[--jsonl] [--cancel] [<id or path>...] [--json]", changesThings: true),
             Operation(name: "trash", usage: "diskforecast trash <id or path>... [--yes] [--inactive-only] [--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "undo", usage: "diskforecast undo [--json]", changesThings: true),
-            Operation(name: "purge", usage: "diskforecast purge <batch> [--yes] [--json]",
+            Operation(name: "purge", usage: "diskforecast purge <batch> [--yes] [--target <size> [--reserve <size>]] "
+                + "[--json]",
                       changesThings: true, needsConfirmation: true),
             Operation(name: "reclaim", usage: "diskforecast reclaim <id> [--yes] [--json]",
                       changesThings: true, needsConfirmation: true),
