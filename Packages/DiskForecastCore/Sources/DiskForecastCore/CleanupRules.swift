@@ -14,7 +14,7 @@ extension CleanupCatalog {
     /// Most specific first, so a broad rule (like everything in Downloads) never lists what a
     /// specific one (like a disk image in Downloads) already explained.
     var rules: [CleanupRule] {
-        [
+        var all: [CleanupRule] = [
             CleanupRule(
                 id: "stale-builds", title: "Build folders in old projects",
                 explanation: "node_modules, build, and package folders in projects you haven't changed in "
@@ -288,6 +288,14 @@ extension CleanupCatalog {
                 group: .worthALook, action: .useTool("docker")
             ) { catalog, _ in catalog.fixed(["Library/Containers/com.docker.docker/Data/vms"]) },
             CleanupRule(
+                id: "prisma-dev-data", title: "Prisma development databases",
+                explanation: "Data local Prisma development services (prisma dev) keep in a SQLite database. "
+                    + "It's database state, not a cache: removing it loses that service's data. prisma dev rm "
+                    + "removes a stopped service's data after asking. Deleting streams or shortening their "
+                    + "retention doesn't shrink the file until it's compacted, a separate step.",
+                group: .worthALook, action: .useTool("prisma")
+            ) { catalog, scan in catalog.prismaDevServices(scan) },
+            CleanupRule(
                 id: "virtual-machines", title: "Virtual machines",
                 explanation: "Whole computers saved as files by Parallels, UTM, or VMware. Each is usually "
                     + "many gigabytes.",
@@ -370,37 +378,14 @@ extension CleanupCatalog {
                     + "size is what removing it frees. Copies that share their storage, as copies Finder makes "
                     + "on the same disk do, cost nothing and aren't listed.",
                 group: .worthALook, minimumBytes: CleanupCatalog.minimumDuplicateBytes
-            ) { catalog, scan in catalog.duplicateFolders(scan) },
-            CleanupRule(
-                id: ScreenCapture.recordingsItem, title: "Screen recordings with their original names",
-                explanation: "Screen recordings still named the way macOS, iOS, or a capture app named them, like "
-                    + "Screen Recording 2026-12-07 at 10.00.00, on the Desktop or in Documents, Downloads, Movies, "
-                    + "or Pictures, and older than a week. The name only says how each was made, not whether you "
-                    + "still need it, so play one before removing it. Camera videos like IMG_1234.MOV and "
-                    + "recordings you renamed aren't listed.",
-                group: .worthALook, minimumBytes: 0
-            ) { catalog, scan in catalog.screenRecordings(scan) },
-            CleanupRule(
-                id: ScreenCapture.screenshotsItem, title: "Screenshots with their original names",
-                explanation: "Screenshots still named the way macOS or a capture app named them, like Screenshot "
-                    + "2026-12-07 at 10.00.00, on the Desktop or in Documents, Downloads, Movies, or Pictures, and "
-                    + "older than a week. Each is small, so they're only listed once they add up to 20 MB. The "
-                    + "name doesn't say whether you still need one, so look before removing it.",
-                group: .worthALook, minimumBytes: 0
-            ) { catalog, scan in catalog.screenshots(scan) },
-            CleanupRule(
-                id: ScreenCapture.filedItem, title: "Screenshots and recordings in your own folders",
-                explanation: "Default-named screenshots and screen recordings you've moved into a folder of your "
-                    + "own, which may be reference material for a project. They're listed apart from ones left "
-                    + "where captures land, and each says which folder it's in. Nothing in a git repository or "
-                    + "an app's library is listed.",
-                group: .worthALook, minimumBytes: 0
-            ) { catalog, scan in catalog.filedScreenCaptures(scan) },
-            CleanupRule(
-                id: "downloads", title: "Big downloads",
-                explanation: "Large files and folders in Downloads. Most were needed once.",
-                group: .worthALook, minimumBytes: CleanupCatalog.minimumDownloadBytes
-            ) { catalog, scan in catalog.downloads(scan) }
+            ) { catalog, scan in catalog.duplicateFolders(scan) }
         ]
+        all += screenCaptureRules
+        all.append(CleanupRule(
+            id: "downloads", title: "Big downloads",
+            explanation: "Large files and folders in Downloads. Most were needed once.",
+            group: .worthALook, minimumBytes: CleanupCatalog.minimumDownloadBytes
+        ) { catalog, scan in catalog.downloads(scan) })
+        return all
     }
 }

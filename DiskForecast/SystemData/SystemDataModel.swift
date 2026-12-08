@@ -48,9 +48,10 @@ final class SystemDataModel {
             async let temp = tempRow()
             async let swap = swapRow()
             async let toolCaches = toolCachesRow()
+            async let prismaDev = prismaDevRow()
             disk.refresh()
             let loaded = await [
-                purgeableRow(), snapshots, swap, spotlight, temp, simulators, models, docker, toolCaches
+                purgeableRow(), snapshots, swap, spotlight, temp, simulators, models, docker, toolCaches, prismaDev
             ]
             rows = loaded.compactMap { $0 }
             isLoading = false

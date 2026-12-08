@@ -25,11 +25,14 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
     /// Only entries known to be at least this many days old, like old screenshots. Entries whose
     /// age isn't recorded are left out.
     public var olderThanDays: Int?
+    /// Group build and dependency folders by repository, checkout, and workspace instead, paged by
+    /// repository. Nil from commands older than this field.
+    public var byRepository: Bool?
 
     public init(
         summaryOnly: Bool? = nil, groups: [String]? = nil, items: [String]? = nil, pathPrefix: String? = nil,
         minBytes: Int64? = nil, eligibleOnly: Bool? = nil, limit: Int? = nil, cursor: String? = nil,
-        candidates: [String]? = nil, olderThanDays: Int? = nil
+        candidates: [String]? = nil, olderThanDays: Int? = nil, byRepository: Bool? = nil
     ) {
         self.summaryOnly = summaryOnly
         self.groups = groups
@@ -41,12 +44,13 @@ public struct CLICleanupQuery: Codable, Equatable, Sendable {
         self.cursor = cursor
         self.candidates = candidates
         self.olderThanDays = olderThanDays
+        self.byRepository = byRepository
     }
 }
 
 extension CLICleanupQuery {
     /// `diskforecast cleanup` options that take nothing.
-    public static let switches: Set<String> = ["--summary", "--eligible"]
+    public static let switches: Set<String> = ["--summary", "--eligible", "--by-repository"]
     /// `diskforecast cleanup` options that take a value. All but --path, --min-size, --limit, and
     /// --cursor can be given more than once, or take a comma-separated list.
     public static let valueOptions: Set<String> = [
@@ -64,6 +68,7 @@ extension CLICleanupQuery {
             pathPrefix: options["--path"]?.last, eligibleOnly: options["--eligible"] != nil ? true : nil,
             cursor: options["--cursor"]?.last, candidates: list("--candidate")
         )
+        byRepository = options["--by-repository"] != nil ? true : nil
         for name in groups ?? [] { _ = try CLICleanupReport.group(named: name) }
         if let size = options["--min-size"]?.last {
             guard let bytes = Bytes.parse(size) else {
@@ -119,6 +124,9 @@ public struct CLICleanupReport: Codable, Equatable, Sendable {
     public var nextCursor: String?
     /// Candidate IDs asked for that aren't on the list now.
     public var missing: [String]?
+    /// `--by-repository`: build and dependency folders by repository, paged by repository instead
+    /// of candidates. Nil otherwise, and from apps older than this field.
+    public var repositories: CLIRepositoryReport?
 }
 
 public struct CLINextAction: Codable, Equatable, Sendable {

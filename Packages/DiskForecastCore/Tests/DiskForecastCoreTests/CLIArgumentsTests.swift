@@ -30,6 +30,10 @@ struct CLIArgumentsTests {
             CLIRequest(action: .trash, targets: ["agent-leftovers"], confirmed: false, inactiveOnly: true), json: true
         ))
         #expect(throws: CLIUsageError.self) { try parse("cleanup --inactive-only") }
+        var estimating = CLIRequest(action: .trash, targets: ["stale-builds"], confirmed: false)
+        estimating.estimateRecovery = true
+        #expect(try parse("trash stale-builds --estimate-recovery") == .send(estimating, json: false))
+        #expect(throws: CLIUsageError.self) { try parse("cleanup --estimate-recovery") }
     }
 
     @Test func purgeOnlyPreviewsWithoutYes() throws {

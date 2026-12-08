@@ -40,13 +40,14 @@ public enum CLIArguments {
             try options.parse(allowing: ["--wait", "--timeout", "--job", "--jsonl", "--cancel"])
             return try scan(options)
         case "trash":
-            try options.parse(allowing: ["--yes", "--inactive-only"])
+            try options.parse(allowing: ["--yes", "--inactive-only", "--estimate-recovery"])
             guard !options.positionals.isEmpty else {
                 throw CLIUsageError("Name what to move, like: diskforecast trash xcode-derived-data")
             }
-            let request = CLIRequest(
+            var request = CLIRequest(
                 action: .trash, targets: options.positionals, confirmed: options.yes, inactiveOnly: options.inactiveOnly
             )
+            request.estimateRecovery = options.estimateRecovery
             return .send(request, json: options.json)
         case "open":
             try options.parse()
@@ -96,6 +97,10 @@ public enum CLIArguments {
             try options.parse(allowing: ["--outside"])
             try options.noPositionals()
             return .send(CLIRequest(action: .usage, outside: options.outside ? true : nil), json: options.json)
+        case "cloud-storage":
+            try options.parse()
+            try options.noPositionals()
+            return .send(CLIRequest(action: .cloudStorage), json: options.json)
         default:
             throw CLIUsageError("Unknown command: \(name)")
         }
@@ -137,6 +142,7 @@ public enum CLIArguments {
         var yes = false
         /// Nil unless asked for, so requests stay as they were without it.
         var inactiveOnly: Bool?
+        var estimateRecovery: Bool?
         var days: Int?
         var need: Int64?
         var timeout: TimeInterval?
@@ -163,7 +169,8 @@ public enum CLIArguments {
                     throw CLIUsageError("Unknown option for \(command): \(argument)")
                 }
                 switch argument {
-                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel", "--outside":
+                case "--json", "--wait", "--yes", "--inactive-only", "--jsonl", "--cancel", "--outside",
+                     "--estimate-recovery":
                     turnOn(argument)
                 case "--days", "--need", "--timeout", "--job": try parseValue(of: argument)
                 default: try collect(argument)
@@ -180,6 +187,7 @@ public enum CLIArguments {
             case "--inactive-only": inactiveOnly = true
             case "--jsonl": jsonl = true
             case "--outside": outside = true
+            case "--estimate-recovery": estimateRecovery = true
             default: cancel = true
             }
         }

@@ -13,6 +13,8 @@ public struct CLIRequest: Codable, Equatable, Sendable {
         case refresh
         /// Used space reconciled from the APFS container down, with what wasn't measured.
         case usage
+        /// Look at what ~/Library/CloudStorage stores locally, from metadata only.
+        case cloudStorage = "cloud-storage"
     }
 
     public enum Window: String, Codable, Sendable, CaseIterable {
@@ -36,6 +38,7 @@ public struct CLIRequest: Codable, Equatable, Sendable {
     public var batch: String?
     /// `cleanup`: answer with a bounded `cleanupReport` instead of the full list.
     public var cleanupQuery: CLICleanupQuery?
+    public var estimateRecovery: Bool? // `trash` preview: add a CLIRecoveryEstimate (shared files counted apart).
     /// `usage`: also measure the big places outside the home folder. Nil from commands older than this field.
     public var outside: Bool?
 
@@ -88,6 +91,8 @@ public struct CLIResponse: Codable, Equatable, Sendable {
     public var cleanupReport: CLICleanupReport?
     /// `usage`: used space reconciled from the APFS container down. Nil from apps older than this field.
     public var usage: CLIDiskUsage?
+    /// `cloud-storage`: what ~/Library/CloudStorage holds. Nil from apps older than this field.
+    public var cloudStorage: CLICloudStorage?
 
     public init(
         error: String? = nil, notes: [String] = [], status: CLIStatus? = nil, changes: CLIChanges? = nil,
@@ -136,6 +141,7 @@ public struct CLIStatus: Codable, Equatable, Sendable {
     /// What the Trash holds, as last measured. Nil when it couldn't be read, and from apps older
     /// than this field.
     public var trashBytes: Int64?
+    public var forecastEvidence: CLIForecastEvidence?
 
     public init(
         freeBytes: Int64, capacityBytes: Int64, purgeableBytes: Int64, outlook: String, forecast: String,

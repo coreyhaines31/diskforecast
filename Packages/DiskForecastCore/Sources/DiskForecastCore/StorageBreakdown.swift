@@ -40,7 +40,8 @@ public enum StorageCategory: String, Sendable, CaseIterable, Identifiable {
         case .documents: "Documents, Desktop, Downloads, and iCloud Drive"
         case .music: "Music, including the Music app's library"
         case .caches: "Library/Caches and the caches web-based apps keep with their data"
-        case .other: "macOS, app data in Library, and everything not counted above"
+        case .other:
+            "macOS, app data in Library, cloud drive folders (never scanned), and everything not counted above"
         case .trash: "Files you've deleted that are still in the Trash"
         }
     }
