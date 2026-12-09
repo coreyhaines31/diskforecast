@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var DOWNLOAD = "https://github.com/coreyhaines31/diskforecast/releases/latest";
+  var DOWNLOAD = "/download";
 
   var RULES = {
     "stale-builds": ["Build folders in old projects", "node_modules, build, and package folders in projects you haven't changed in 30+ days. Reinstalling or rebuilding brings them back."],
