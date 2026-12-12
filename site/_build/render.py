@@ -206,7 +206,10 @@ def render_homepage_schema():
 
 
 def mockup(name):
-    """Reuse a hand-drawn mockup from the homepage so there's one copy of it."""
+    """Share the same mockups across guides, comparisons and the demo."""
+    if name == "menu":
+        with open(os.path.join(ROOT, "_build", "menu.html")) as menu:
+            return menu.read().strip()
     page = homepage()
     start, end = f"<!-- mockup:{name} -->", f"<!-- /mockup:{name} -->"
     return page[page.index(start) + len(start):page.index(end)].strip()
@@ -495,20 +498,33 @@ def render_guide(g):
 def render_guides_hub():
     d = GUIDES_HUB
     listed = GUIDES + GUIDE_HUBS + [r for r in ROUNDUPS if r.get("in_guides")]
-    cards = "".join(f'          <a class="glass" href="{g["path"]}"><b>{esc(g["card_title"])}</b><span>{esc(g["card_blurb"])}</span></a>\n' for g in listed)
+    by_path = {g["path"]: g for g in listed}
+    groups = {
+        "Find what’s growing": ["/how-to-check-storage-on-mac", "/taking-up-space", "/what-is-system-data-on-mac", "/other-users-and-shared-mac"],
+        "Free up space safely": ["/free-up-space-on-mac", "/system-data", "/empty-trash-mac", "/how-to-clear-cache-on-mac", "/clear-cache", "/ai-models"],
+        "Understand Mac storage": ["/purgeable-space-mac", "/time-machine-local-snapshots", "/is-256gb-enough-for-mac", "/other-storage-mac", "/memory-vs-storage-mac"],
+        "Choose a tool": ["/best-free-mac-cleaner", "/disk-space-analyzer-mac", "/command-line"],
+    }
+    cards = ""
+    for heading, paths in groups.items():
+        cards += f'        <h2>{heading}</h2>\n        <div class="related">\n'
+        for path in paths:
+            g = by_path.pop(path)
+            cards += f'          <a class="glass" href="{path}"><b>{esc(g["card_title"])}</b><span>{esc(g["card_blurb"])}</span></a>\n'
+        cards += '        </div>\n'
+    assert not by_path, f"Assign guides to a group: {list(by_path)}"
     body = f'''{head(d["title"], d["description"], d["path"])}{nav()}  <main>
     <div class="sub-hero">
       <div class="wrap narrow">
         <div class="eyebrow">Guides</div>
         <h1>{d["h1"]}</h1>
         <p class="lede">{d["lede"]}</p>
+        <p class="more"><a href="/demo">Try a cleanup on a sample Mac →</a></p>
       </div>
     </div>
-    <section class="tight lit" style="padding-top:0">
-      <div class="wrap narrow">
-        <div class="related" style="grid-template-columns:1fr">
-{cards}        </div>
-      </div>
+    <section class="tight lit">
+      <div class="wrap narrow guide-groups">
+{cards}      </div>
     </section>
 {cta(d["cta"])}  </main>
 {footer()}{collection_schema(d["path"], d["title"], [(g["card_title"], g["path"]) for g in listed])}</body>
@@ -670,7 +686,7 @@ DEMO = {
 
 
 def render_demo():
-    """/demo: the homepage's menu mockup, made interactive by demo.js with sample Macs. No backend; the site's usual analytics tags still load."""
+    """/demo: the menu mockup, made interactive by demo.js with sample Macs."""
     d = DEMO
     menu = re.sub(r'<div class="bx-mount" role="img" aria-label="[^"]*">',
                   '<div class="bx-mount" id="demo-menu" role="group" aria-label="Disk Forecast menu on a sample Mac">',
@@ -681,8 +697,8 @@ def render_demo():
     <div class="sub-hero">
       <div class="wrap">
         <div class="bx-badge"><i></i>Live demo</div>
-        <h1>Try Disk Forecast on a sample Mac.</h1>
-        <p class="lede">This is a web copy of the menu bar app, running on made-up sample data. Pick a Mac, open a folder that&#39;s taking space, and see what clearing caches does to the forecast. It doesn&#39;t look at your Mac, and it doesn&#39;t save anything you do here.</p>
+        <h1>How much time can you <em>get back?</em></h1>
+        <p class="lede">Change the cleanup list to see when the disk would fill. The demo never reads or changes your files.</p>
       </div>
     </div>
     <section class="demo lit" id="demo" aria-label="Interactive demo">
@@ -690,13 +706,13 @@ def render_demo():
         <div class="demo-macs" id="demo-macs" role="tablist" aria-label="Sample Macs"></div>
         <div class="demo-grid">
           <div class="demo-col">
-            <p class="demo-step"><b>1</b>The menu: click a folder, or Safe to clear</p>
+            <p class="demo-step"><b>1</b>Explore the largest folders</p>
             {menu}
           </div>
           <div class="demo-col">
-            <p class="demo-step"><b>2</b>Cleanup: check what to clear</p>
-            <div class="demo-effect glass" id="demo-effect" aria-live="polite"></div>
-            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup"></div></div>
+            <p class="demo-step"><b>2</b>Choose what to clear</p>
+            <div class="demo-effect glass" id="demo-effect" aria-live="polite" tabindex="-1"></div>
+            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup" tabindex="-1"></div></div>
           </div>
         </div>
         <noscript><p class="demo-step">The demo needs JavaScript. The app itself doesn&#39;t: <a href="{DOWNLOAD}">download it free</a>.</p></noscript>
@@ -706,7 +722,7 @@ def render_demo():
   <dialog class="mk demo-dialog" id="demo-dialog" aria-label="Confirm"></dialog>
   <div class="demo-toast" id="demo-toast" role="status" aria-live="polite" hidden></div>
   <div class="demo-bar" role="note">
-    <span><i></i>Live demo with sample data</span>
+    <span><i></i>Sample data</span>
     <a class="bx-btn" href="{DOWNLOAD}">{DOWNLOAD_ICON}Download free</a>
   </div>
 {footer()}  <script src="/demo.js" defer></script>

@@ -71,9 +71,9 @@
     <div class="hero bx-hero">
       <div class="wrap bx-hero-grid">
         <div>
-          <div class="bx-badge"><i></i>Free, with the source on GitHub</div>
+          <div class="bx-badge"><i></i>Mac menu bar app</div>
           <h1>Know before your Mac runs <span>out of space.</span></h1>
-          <p class="bx-lede">A free menu bar app that tells you when your Mac&#39;s disk will be full, weeks ahead, then shows you what&#39;s safe to clear.</p>
+          <p class="bx-lede">Disk Forecast estimates when your disk will fill, shows which folders grew this week and finds files you can safely clear.</p>
           <div class="actions bx-cta">
             <a class="bx-btn" href="/download"><svg aria-hidden="true"><use href="#i-download"/></svg>Download free for Mac</a>
             <a class="bx-btn sec" href="https://github.com/coreyhaines31/diskforecast"><svg aria-hidden="true"><use href="#i-github"/></svg>View source code</a>
@@ -82,7 +82,7 @@
             <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .67.42l1.88 3.81 4.2.61a.75.75 0 0 1 .42 1.28l-3.04 2.97.72 4.19a.75.75 0 0 1-1.09.79L8 12.35l-3.76 1.97a.75.75 0 0 1-1.09-.79l.72-4.19L.83 6.37a.75.75 0 0 1 .42-1.28l4.2-.61L7.33.67A.75.75 0 0 1 8 .25z"/></svg>
             <span><span data-stars-count>0</span> <span data-stars-label>stars</span> on GitHub</span>
           </a>
-          <p class="fineprint">macOS 14 or later · Apple Silicon and Intel · <code>brew install --cask coreyhaines31/tap/diskforecast</code></p>
+          <p class="fineprint">Direct DMG · macOS 14 or later · Apple silicon and Intel</p>
           <details class="agent-install" id="agent-install-hero">
             <summary>Or install it with Claude Code or Codex</summary>
             <p>Paste this into a coding agent that can run commands on your Mac.</p>
@@ -114,25 +114,33 @@ Apart from that, don't change any other settings and don't delete anything.</pre
           </details>
         </div>
 
-        <!-- mockup:menu -->
-        <div class="bx-mount" role="img" aria-label="The Disk Forecast menu: 214 GB free of 994 GB on a meter reading 78 percent full, full in about 41 days at 5.1 GB a day, a chart of free space with the forecast to full on 26 December, the five folders taking the most space, and Safe to clear: 36 GB.">
+        <!-- mockup:forecast -->
+        <div class="bx-mount projection" role="group" aria-label="Sample Mac mini forecast">
           <span class="bx-screw"></span><span class="bx-screw"></span><span class="bx-screw"></span><span class="bx-screw"></span>
-          <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f2f2"></stop><stop offset=".55" stop-color="#cfd1d2"></stop><stop offset="1" stop-color="#b9bbbd"></stop></linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2=".3"><stop offset=".15" stop-color="#fff" stop-opacity="0"></stop><stop offset=".42" stop-color="#fff" stop-opacity=".55"></stop><stop offset=".7" stop-color="#fff" stop-opacity="0"></stop></linearGradient>
-    <pattern id="brush" width="100" height="1.4" patternUnits="userSpaceOnUse"><rect width="100" height=".45" fill="#fff" opacity=".35"></rect><rect y=".8" width="100" height=".3" fill="#000" opacity=".05"></rect></pattern>
-    <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbfbfb"></stop><stop offset=".35" stop-color="#8c8e90"></stop><stop offset=".55" stop-color="#eeeff0"></stop><stop offset=".8" stop-color="#6e7072"></stop><stop offset="1" stop-color="#d9dadb"></stop></linearGradient>
-    <radialGradient id="spun" cx=".45" cy=".4" r=".65"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".45" stop-color="#c9cbcd"></stop><stop offset=".8" stop-color="#8f9193"></stop><stop offset="1" stop-color="#b8babc"></stop></radialGradient>
-    <radialGradient id="face" cx=".5" cy="1.1" r="1"><stop offset="0" stop-color="#e2ddcf"></stop><stop offset=".7" stop-color="#f4f2eb"></stop></radialGradient>
-    <radialGradient id="faceLit" cx=".5" cy="1.1" r="1"><stop offset="0" stop-color="#e4b768"></stop><stop offset=".75" stop-color="#f6dfaa"></stop></radialGradient>
-    <radialGradient id="glass" cx=".38" cy=".32" r=".7"><stop offset="0" stop-color="#4a5566"></stop><stop offset=".35" stop-color="#151a22"></stop><stop offset="1" stop-color="#05070a"></stop></radialGradient>
-    <linearGradient id="black" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b2c"></stop><stop offset="1" stop-color="#141415"></stop></linearGradient>
-  </defs>
-</svg>
-          <div class="pop light" style="--acc:#2f63d3" data-pop="disk"><div class="menuwrap"><div class="mcard"><div class="fas"><div class="fh"><span class="np"><i></i>DISK</span><span class="ts">214 GB free of 994 GB</span></div><svg viewBox="0 0 312 104" role="img" aria-label="Disk meter, 78 percent full"><defs><clipPath id="m2"><rect x="3" y="3" width="306" height="98" rx="4"></rect></clipPath></defs><rect x="1.5" y="1.5" width="309" height="101" rx="5.5" fill="url(#chrome)"></rect><rect x="3" y="3" width="306" height="98" rx="4" fill="url(#face)"></rect><g clip-path="url(#m2)"><path d="M74.03 57.12A118 118 0 0 1 237.97 57.12" fill="none" stroke="#1d1d1d" stroke-width="1"></path><path d="M225.17 43.94A120 120 0 0 1 239.36 55.68" fill="none" stroke="#d1381f" stroke-width="3.2"></path><line x1="74.03" y1="57.12" x2="69.17" y2="52.08" stroke="#1d1d1d" stroke-width="1.4"></line><line x1="80.78" y1="51.08" x2="78.23" y2="48" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="87.98" y1="45.58" x2="85.68" y2="42.31" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="95.58" y1="40.64" x2="93.53" y2="37.21" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="103.53" y1="36.31" x2="100.42" y2="30.04" stroke="#1d1d1d" stroke-width="1.4"></line><line x1="111.8" y1="32.59" x2="110.3" y2="28.88" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="120.32" y1="29.52" x2="119.11" y2="25.71" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="129.05" y1="27.12" x2="128.14" y2="23.22" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="137.95" y1="25.39" x2="136.88" y2="18.47" stroke="#1d1d1d" stroke-width="1.4"></line><line x1="146.95" y1="24.35" x2="146.64" y2="20.36" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="156" y1="24" x2="156" y2="20" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="165.05" y1="24.35" x2="165.36" y2="20.36" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="174.05" y1="25.39" x2="175.12" y2="18.47" stroke="#1d1d1d" stroke-width="1.4"></line><line x1="182.95" y1="27.12" x2="183.86" y2="23.22" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="191.68" y1="29.52" x2="192.89" y2="25.71" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="200.2" y1="32.59" x2="201.7" y2="28.88" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="208.47" y1="36.31" x2="211.58" y2="30.04" stroke="#1d1d1d" stroke-width="1.4"></line><line x1="216.42" y1="40.64" x2="218.47" y2="37.21" stroke="#1d1d1d" stroke-width="0.8"></line><line x1="224.02" y1="45.58" x2="226.32" y2="42.31" stroke="#d1381f" stroke-width="0.8"></line><line x1="231.22" y1="51.08" x2="233.77" y2="48" stroke="#d1381f" stroke-width="0.8"></line><line x1="237.97" y1="57.12" x2="242.83" y2="52.08" stroke="#d1381f" stroke-width="1.4"></line><text x="63.61" y="49.73" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="600" font-size="10.5" fill="#1d1d1d">0</text><text x="96.86" y="26.27" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="600" font-size="10.5" fill="#1d1d1d">20</text><text x="135.65" y="13.97" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="600" font-size="10.5" fill="#1d1d1d">40</text><text x="176.35" y="13.97" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="600" font-size="10.5" fill="#1d1d1d">60</text><text x="215.14" y="26.27" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="600" font-size="10.5" fill="#1d1d1d">80</text><text x="248.39" y="49.73" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="600" font-size="10.5" fill="#d1381f">100</text><text x="156" y="82" text-anchor="middle" font-family="Barlow Semi Condensed, sans-serif" font-weight="300" font-size="20" letter-spacing="3" fill="#1d1d1d" opacity=".85">% FULL</text><line x1="156" y1="142" x2="209.66" y2="26.89" stroke="#1d1d1d" stroke-width="1.5" stroke-linecap="round"></line><ellipse cx="156" cy="106" rx="49.92" ry="14" fill="#1b1b1b" opacity="0.8"></ellipse><rect x="3" y="3" width="306" height="14" fill="#fff" opacity="0.18"></rect></g><circle cx="11" cy="11" r="3" fill="#1b1b1b" opacity=".75"></circle></svg><div class="labs"><span class="lo">Macintosh HD</span><span class="ls">Free space</span></div></div><div class="verdict"><div class="counter"><span class="drum"><b>0</b><b>4</b><b>1</b></span><p><b>Days to full</b>Full in ~41 days · using 5.1 GB a day</p></div></div><div class="sect"><span>Free space</span><span class="acc">Open Forecast…</span></div><div class="chart"><svg viewBox="0 0 312 62" role="img" aria-label="Disk usage over 30 days and forecast to full"><line x1="0" y1="10" x2="312" y2="10" stroke="#66686a" stroke-width=".8" stroke-dasharray="3 3"></line><text x="0" y="7" font-family="-apple-system, system-ui, sans-serif" font-size="9" fill="#66686a">994 GB</text><path d="M0 37.59L5 37.32L10 37.34L15 37.04L20 36.69L25 36.42L30 36.44L35 35.74L40 35.68L45 35.55L50 35.39L55 34.87L60 34.71L65 34.82L70 34.34L75 34.26L80 33.78L85 33.85L90 33.38L95 33.19L100 33.14L105 32.98L110 32.24L115 31.99L120 32.25L125 31.83L130 31.3L135 31.51L140 31.15L145 30.84L150 30.54L150 48L0 48Z" fill="#2c2c2d" opacity=".08"></path><path d="M0 37.59L5 37.32L10 37.34L15 37.04L20 36.69L25 36.42L30 36.44L35 35.74L40 35.68L45 35.55L50 35.39L55 34.87L60 34.71L65 34.82L70 34.34L75 34.26L80 33.78L85 33.85L90 33.38L95 33.19L100 33.14L105 32.98L110 32.24L115 31.99L120 32.25L125 31.83L130 31.3L135 31.51L140 31.15L145 30.84L150 30.54" fill="none" stroke="#2c2c2d" stroke-width="1.5" stroke-linejoin="round"></path><path d="M150 30.64L298 10" fill="none" stroke="#2f63d3" stroke-width="1.5" stroke-dasharray="4 3"></path><circle cx="150" cy="30.64" r="2.6" fill="#2c2c2d"></circle><circle cx="298" cy="10" r="3" fill="#e0452b"></circle><line x1="0" y1="48" x2="312" y2="48" stroke="#66686a" stroke-width=".6" opacity=".5"></line><text x="0" y="60" font-family="-apple-system, system-ui, sans-serif" font-size="9" fill="#66686a">Oct 16</text><text x="150" y="60" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-size="9" fill="#66686a">Today</text><text x="312" y="60" text-anchor="end" font-family="-apple-system, system-ui, sans-serif" font-size="9" font-weight="600" fill="#e0452b">Full 26 Dec</text></svg></div><p class="ln" style="padding-bottom:10px">Grew most this week: ~/Library/Developer +12 GB</p></div><div class="nmenu"><div class="nh">Taking the most space</div><div class="ni"><span class="nico"></span><span class="nt">~/Pictures/Photos Library.photoslibrary</span><span class="nk"><span class="nv">64 GB</span><span class="sa">›</span></span></div><div class="ni"><span class="nico"></span><span class="nt">~/Library/Developer</span><span class="nk"><span class="nv">38 GB</span><span class="sa">›</span></span></div><div class="ni"><span class="nico"></span><span class="nt">~/Movies/Final Cut Projects</span><span class="nk"><span class="nv">38 GB</span><span class="sa">›</span></span></div><div class="ni"><span class="nico"></span><span class="nt">~/.ollama/models</span><span class="nk"><span class="nv">18 GB</span><span class="sa">›</span></span></div><div class="ni"><span class="nico"></span><span class="nt">~/Downloads</span><span class="nk"><span class="nv">14 GB</span><span class="sa">›</span></span></div><hr><div class="ni"><span class="nico"></span><span class="nt">Safe to clear: 36 GB…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">Empty Trash: 2.1 GB…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">Open Cleanup…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">System Data…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">Forecast…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">Rescan</span><span class="nk"></span></div><hr><div class="ni"><span class="nico"></span><span class="nt">Grant Full Disk Access…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">Settings…</span><span class="nk">⌘,</span></div><div class="ni"><span class="nico"></span><span class="nt">Check for Updates…</span><span class="nk"></span></div><div class="ni"><span class="nico"></span><span class="nt">Quit Disk Forecast</span><span class="nk">⌘Q</span></div></div></div></div>
+          <div class="instrument">
+            <div class="chart-top"><span class="bx-badge"><i></i>Sample Mac mini</span><span>Macintosh HD</span></div>
+            <div class="reading" aria-live="polite">
+              <span class="drum" aria-hidden="true"><b>0</b><b>4</b><b class="now">1</b><b class="later">7</b></span>
+              <div><strong><span class="now">~41</span><span class="later">~47</span> days to full</strong>
+                <span class="now">142 GB</span><span class="later">163 GB</span> free · using 3.5 GB/day</div>
+            </div>
+            <div class="plot" aria-hidden="true">
+              <svg viewBox="0 0 400 140" preserveAspectRatio="none">
+                <path class="grid" d="M0 35H400 M0 70H400 M0 105H400 M150 0V140"/>
+                <path class="hist" d="M0 16L10 20 15 18 25 23 35 23 40 28 50 29 55 32 65 34 75 40 80 40 85 31 95 36 105 39 115 46 125 47 130 52 140 53 150 59"/>
+                <path class="proj" d="M150 59L353 130"/>
+                <path class="proj later" d="M150 59V48L383 130"/>
+              </svg>
+              <span class="today">Today</span><span class="end">Full</span>
+              <div class="axis"><span>30 days ago</span><span class="now">~41 days</span><span class="later">~47 days</span></div>
+            </div>
+            <div class="growth"><span>Grew most this week</span><strong>~/code</strong><b>+12 GB</b></div>
+            <label class="simulate"><input type="checkbox" aria-describedby="impact"> Preview clearing 21 GB</label>
+            <p id="impact">The safe list includes 4.6 GB of old builds in ~/code and 6.3 GB of Xcode files it can rebuild. Empty the Trash after moving all 21 GB to gain <strong>about 6 days.</strong></p>
+          </div>
+          <a href="/demo">Review the files in the demo →</a>
         </div>
-        <!-- /mockup:menu -->
+        <!-- /mockup:forecast -->
       </div>
     </div>
 
@@ -211,33 +219,14 @@ Apart from that, don't change any other settings and don't delete anything.</pre
     <section id="forecast" class="lit">
       <div class="wrap">
         <div class="head center">
-          <h2>A weather report for your disk.</h2>
-          <p>Every hour it checks your free space. After 3 days it knows your typical pace, and tells you when you&#39;ll hit zero if it keeps up. A week out, you get a notification that names what&#39;s been growing.</p>
+          <h2>How long will 142 GB last?</h2>
+          <p>At 3.5 GB a day, the sample Mac mini has about 41 days left. Clear 21 GB and it gets another six days at that pace. If you stop adding files, the forecast changes to “Steady.”</p>
+          <p class="more"><a href="/demo">Compare three sample Macs</a></p>
         </div>
-        <!-- mockup:forecast -->
-        <div class="chart-card glass" role="img" aria-label="Chart of free space since September 5: it falls from about 229 GB to 142 GB today, with a jump after a cleanup in late September. A dashed forecast line continues to zero around November 15, inside a shaded range of likely outcomes.">
-          <div class="chart-top"><b>Macintosh HD</b><span>Free space, last 30 days and forecast</span></div>
-          <div class="chart">
-            <svg viewBox="0 0 640 240" preserveAspectRatio="none" aria-hidden="true">
-              <g class="grid"><line x1="0" y1="60.8" x2="640" y2="60.8"/><line x1="0" y1="145.4" x2="640" y2="145.4"/></g>
-              <path class="cone" d="M256 109.8 L546.1 230 L640 230 L640 218 Z"/>
-              <path class="area" d="M0.0 36.2 L8.5 39.6 L17.1 42.9 L25.6 44.8 L34.1 48.9 L42.7 51.0 L51.2 54.3 L59.7 57.9 L68.3 59.9 L76.8 63.8 L85.3 66.0 L93.9 69.7 L102.4 72.6 L110.9 74.9 L119.5 77.0 L128.0 81.4 L136.5 84.2 L145.1 71.1 L153.6 73.4 L162.1 77.1 L170.7 80.4 L179.2 82.2 L187.7 87.1 L196.3 88.4 L204.8 92.5 L213.3 95.8 L221.9 98.8 L230.4 101.4 L238.9 103.3 L247.5 107.5 L256.0 109.8 L256 230 L0 230 Z"/>
-              <path class="hist" d="M0.0 36.2 L8.5 39.6 L17.1 42.9 L25.6 44.8 L34.1 48.9 L42.7 51.0 L51.2 54.3 L59.7 57.9 L68.3 59.9 L76.8 63.8 L85.3 66.0 L93.9 69.7 L102.4 72.6 L110.9 74.9 L119.5 77.0 L128.0 81.4 L136.5 84.2 L145.1 71.1 L153.6 73.4 L162.1 77.1 L170.7 80.4 L179.2 82.2 L187.7 87.1 L196.3 88.4 L204.8 92.5 L213.3 95.8 L221.9 98.8 L230.4 101.4 L238.9 103.3 L247.5 107.5 L256.0 109.8" vector-effect="non-scaling-stroke"/>
-              <path class="proj" d="M256 109.8 L605.9 230" vector-effect="non-scaling-stroke"/>
-              <line class="zero" x1="0" y1="230" x2="640" y2="230" vector-effect="non-scaling-stroke"/>
-            </svg>
-            <span class="chip" style="left:40%;top:45.75%">Today · 142 GB</span>
-            <span class="chip warn" style="left:94.67%;top:95.83%">Nov 15 · full</span>
-            <i class="dotmark" style="left:40%;top:45.75%"></i>
-            <i class="dotmark end" style="left:94.67%;top:95.83%"></i>
-          </div>
-          <div class="axis" aria-hidden="true"><span style="left:2%">Sep 5</span><span style="left:34.67%">Oct 1</span><span style="left:76%">Nov 1</span></div>
-        </div>
-        <!-- /mockup:forecast -->
-        <p class="lead-p center">The forecast is the median day-to-day change in free space over the last 14 days, so one 50 GB download or one big cleanup doesn&#39;t swing it. Open Forecast… from the menu for the full chart, with 2 weeks, 30 days, or 4 months of history and a dashed line to a red Full marker. Under it are three numbers: your typical day, the lowest point in the range, and the date it&#39;s full by.</p>
+        <p class="lead-p center">Disk Forecast checks free space hourly. After three days it can estimate your pace from the median daily change over the last two weeks. A big download changes how much space you have left without setting the pace for every day that follows.</p>
         <div class="says">
           <div class="glass"><span class="phrase">Forecast ready in 2 days</span><p>Still learning. It needs readings from three days in the last two weeks.</p></div>
-          <div class="glass"><span class="phrase">Full in ~41 days · using 5.1 GB a day</span><p>Filling. Rounded the way people say it: days for the next two months, then months, then “over 2 years”.</p></div>
+          <div class="glass"><span class="phrase">Full in ~41 days · using 3.5 GB a day</span><p>Filling up. When the estimate drops to a week, you get a notification naming the folder that grew most.</p></div>
           <div class="glass"><span class="phrase">Steady · about the same free space each day</span><p>Changing by less than 100 MB on a typical day. That&#39;s noise, not a trend.</p></div>
           <div class="glass"><span class="phrase">Low on space: 6% free</span><p>Shown whatever the trend once you&#39;re under 10% or 20 GB free, and the menu bar reel shows nearly full.</p></div>
         </div>
