@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from pages import GUIDES, GUIDES_HUB, HUB, PAGES, PRIVACY, ROUNDUPS  # noqa: E402
+from pages import ABOUT, GUIDES, GUIDES_HUB, HUB, PAGES, PRIVACY, ROUNDUPS  # noqa: E402
 from tools import GUIDE_HUBS, SECTIONS  # noqa: E402
 
 TOOLS = [t for _, tools in SECTIONS for t in tools]
@@ -151,16 +151,22 @@ def footer_family():
 '''
 
 
+def footer_maker():
+    """Links back to Corey's site and the rest of his projects."""
+    return ('      <nav class="footer-alts" aria-label="Built by Corey Haines"><a class="label" href="https://corey.co/">Built by Corey Haines</a>'
+            '<a href="https://corey.co/projects#mac-apps">More of my projects</a></nav>\n')
+
+
 def footer():
     return f'''  <footer>
 {footer_family()}    <div class="footer-lists">
       <div class="wrap">
-{footer_guides()}{footer_alternatives()}      </div>
+{footer_guides()}{footer_alternatives()}{footer_maker()}      </div>
     </div>
     <div class="bx-footer">
       <div class="wrap">
         <div class="footer-links"><span>© 2026 Corey Haines. <a href="{REPO}/blob/main/LICENSE">FSL-1.1-MIT License</a>.</span></div>
-        <div class="footer-links"><a href="{REPO}">GitHub</a><a href="{REPO}/releases">Releases</a><a href="{REPO}/issues">Issues</a><a href="/privacy">Privacy</a></div>
+        <div class="footer-links"><a href="{REPO}">GitHub</a><a href="{REPO}/releases">Releases</a><a href="{REPO}/issues">Issues</a><a href="/about">About</a><a href="/privacy">Privacy</a></div>
       </div>
     </div>
   </footer>
@@ -191,7 +197,7 @@ def homepage_schema():
            "operatingSystem": "macOS 14 or later", "applicationCategory": "UtilitiesApplication",
            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
            "downloadUrl": f"{SITE}{DOWNLOAD}", "url": f"{SITE}/", "image": f"{SITE}/images/icon.png",
-           "author": {"@type": "Person", "name": "Corey Haines"}}
+           "author": {"@type": "Person", "@id": "https://corey.co/#person", "name": "Corey Haines"}}
     return f'  <script type="application/ld+json">{json.dumps(app)}</script>\n  {faq_schema(faqs)}\n'
 
 
@@ -315,7 +321,7 @@ def cta(text):
 
 def page_names():
     """Short names for breadcrumbs, by path."""
-    names = {"/guides": "Guides", "/alternatives": "Alternatives", PRIVACY["path"]: "Privacy", "/demo": "Live demo"}
+    names = {"/guides": "Guides", "/alternatives": "Alternatives", PRIVACY["path"]: "Privacy", ABOUT["path"]: "About", "/demo": "Live demo"}
     for g in GUIDES + GUIDE_HUBS + TOOLS + ROUNDUPS:
         names[g["path"]] = g["card_title"]
     for p in PAGES:
@@ -330,7 +336,7 @@ def breadcrumb_schema(path):
         trail = ["/alternatives", path]
     elif path.count("/") == 2:
         trail = ["/" + path.split("/")[1], path]
-    elif path in ("/guides", "/alternatives", PRIVACY["path"], "/demo"):
+    elif path in ("/guides", "/alternatives", PRIVACY["path"], ABOUT["path"], "/demo"):
         trail = [path]
     else:
         trail = ["/guides", path]
@@ -613,7 +619,7 @@ def render_sitemap():
     paths = ["/", DEMO["path"], GUIDES_HUB["path"]] + [g["path"] for g in GUIDES]
     for hub, tools in SECTIONS:
         paths += [hub["path"]] + [t["path"] for t in tools]
-    paths += ["/alternatives"] + [f"/alternatives/{p['slug']}" for p in PAGES] + [r["path"] for r in ROUNDUPS] + [PRIVACY["path"]]
+    paths += ["/alternatives"] + [f"/alternatives/{p['slug']}" for p in PAGES] + [r["path"] for r in ROUNDUPS] + [PRIVACY["path"], ABOUT["path"]]
     urls = "".join(f"  <url><loc>{SITE}{p}</loc><lastmod>{last_modified(p)}</lastmod></url>\n" for p in paths)
     with open(os.path.join(ROOT, "sitemap.xml"), "w") as f:
         f.write(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n')
@@ -659,8 +665,8 @@ def render_llms():
         f.write(body)
 
 
-def render_privacy():
-    d = PRIVACY
+def render_doc(d):
+    """A plain prose page: /privacy and /about."""
     body = f'''{head(d["title"], d["description"], d["path"])}{nav()}  <main>
     <div class="sub-hero">
       <div class="wrap narrow"><h1>{esc(d["h1"])}</h1></div>
@@ -747,9 +753,10 @@ if __name__ == "__main__":
             render_tool(t, more_in(hub, tools, t))
         render_tool_hub(hub, tools)
     render_guides_hub()
-    render_privacy()
+    render_doc(PRIVACY)
+    render_doc(ABOUT)
     render_demo()
     render_sitemap()
     render_llms()
     print(f"rendered {len(PAGES)} pages + {len(ROUNDUPS)} roundups + hub + homepage footer and schema + {len(GUIDES)} guides and their hub"
-          f" + {len(TOOLS)} tool pages and {len(SECTIONS)} hubs + privacy + sitemap")
+          f" + {len(TOOLS)} tool pages and {len(SECTIONS)} hubs + privacy + about + sitemap")
