@@ -151,16 +151,22 @@ def footer_family():
 '''
 
 
+def footer_maker():
+    """Links back to Corey's site and the rest of his projects."""
+    return ('      <nav class="footer-alts" aria-label="Built by Corey Haines"><a class="label" href="https://corey.co/">Built by Corey Haines</a>'
+            '<a href="https://corey.co/projects#mac-apps">More of my projects</a></nav>\n')
+
+
 def footer():
     return f'''  <footer>
 {footer_family()}    <div class="footer-lists">
       <div class="wrap">
-{footer_guides()}{footer_alternatives()}      </div>
+{footer_guides()}{footer_alternatives()}{footer_maker()}      </div>
     </div>
     <div class="bx-footer">
       <div class="wrap">
         <div class="footer-links"><span>© 2026 Corey Haines. <a href="{REPO}/blob/main/LICENSE">FSL-1.1-MIT License</a>.</span></div>
-        <div class="footer-links"><a href="{REPO}">GitHub</a><a href="{REPO}/releases">Releases</a><a href="{REPO}/issues">Issues</a><a href="/privacy">Privacy</a></div>
+        <div class="footer-links"><a href="{REPO}">GitHub</a><a href="{REPO}/releases">Releases</a><a href="{REPO}/issues">Issues</a><a href="/about">About</a><a href="/privacy">Privacy</a></div>
       </div>
     </div>
   </footer>
