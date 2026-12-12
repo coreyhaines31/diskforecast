@@ -1,9 +1,9 @@
-// The /demo page: the homepage's menu mockup and Cleanup window, driven by made-up sample Macs.
+// The /demo page: the menu mockup and Cleanup window, driven by made-up sample Macs.
 // Everything happens in this page: nothing is read from the visitor's Mac, and this script makes no requests or saves anything.
 (function () {
   "use strict";
 
-  var DOWNLOAD = "https://github.com/coreyhaines31/diskforecast/releases/latest";
+  var DOWNLOAD = "/download";
 
   var RULES = {
     "stale-builds": ["Build folders in old projects", "node_modules, build, and package folders in projects you haven't changed in 30+ days. Reinstalling or rebuilding brings them back."],
@@ -45,7 +45,7 @@
     },
     {
       id: "mini", name: "Mac mini", size: "512 GB", status: "Filling up", led: "ca", seed: 11,
-      capacity: 494.4, free: 142, rate: 3.5, trash: 2.1, files: "1,284,906", secs: 9,
+      capacity: 494.4, free: 142, rate: 3.5, trash: 0, files: "1,284,906", secs: 9,
       grew: ["~/code", "+12 GB"],
       folders: [["~/code", 24], ["~/Movies", 22], ["~/.ollama/models", 0], ["~/Library/Developer", 12], ["~/Library/Caches", 2], ["~/.npm", 0.2]],
       items: [
@@ -55,7 +55,7 @@
         ["xcode-derived-data", 1, [["~/Library/Developer/Xcode/DerivedData", 6.3, "Builds of 4 projects"]]],
         ["package-caches", 1, [["~/.npm/_cacache", 2.4, "npm"], ["~/Library/Caches/Homebrew", 1.1, "Homebrew"]]],
         ["app-caches", 1, [["~/Library/Caches/com.example.browser", 1.4, "Example Browser"], ["~/Library/Caches/com.example.music", 0.9, "Example Music"]]],
-        ["logs", 1, [["~/Library/Logs", 0.4, ""]]],
+        ["logs", 1, [["~/Library/Logs", 0.8, ""]]],
         ["ollama", 0, [["~/.ollama/models", 18, "4 models"]]],
         ["git-worktrees", 0, [["~/code/example-shop-worktrees/agent-refactor", 3.8, "example-shop · 4 changed files · 2 commits no remote has"], ["~/code/example-shop-worktrees/try-new-cart", 3.6, "example-shop · clean · 1 commit no remote has"]]],
         ["active-builds", 0, [["~/code/example-shop/node_modules", 1.3, "example-shop · changed today · reinstall to get it back"], ["~/code/example-shop/.next", 0.8, "example-shop · comes back on the next run"]]]
@@ -77,7 +77,6 @@
   ];
 
   var SAY = {
-    forecast: "In the app, this opens the Forecast window: 2 weeks, 30 days, or 4 months of free space, a dashed line to the Full marker, and which folders grew.",
     systemData: "In the app, System Data… names what's inside System Data, like local Time Machine snapshots and simulator runtimes, and clears each with Apple's own tools after you confirm.",
     rescan: "In the app, Rescan measures your home folder again at full speed. This sample Mac stays as it is.",
     fda: "In the app, this opens Privacy & Security to turn on Full Disk Access. It's optional: it lets Disk Forecast measure Mail, Messages, and other protected folders.",
@@ -197,7 +196,7 @@
     hist[30] = s.free;
     var used = hist.map(function (f) { return cap - f; });
     var o = outlook(s.free, s.rate);
-    var reaches = o.days !== null && o.days <= 45;
+    var reaches = o.days !== null && o.days <= 60;
     var future = reaches ? Math.max(o.days, 3) : 30;
     var span = 30 + future;
     var lowest = Math.min.apply(null, used);
@@ -299,7 +298,7 @@
     var sel = selectedGB(s);
     var now = outlook(s.free, s.rate);
     var pct = function (free) { return Math.round((1 - free / s.capacity) * 100) + "% full"; };
-    var h = "<h3>What clearing does to the forecast</h3>";
+    var h = '<h3>' + esc(s.mac.grew[0]) + ' · ' + s.mac.grew[1] + ' this week</h3>';
     h += '<div class="fx"><span>Now</span><b>' + fmt(s.free) + " free · " + pct(s.free) + "</b><em" + (isLow(s) ? ' class="alarm"' : "") + ">" + esc(now.text.split(" · ")[0]) + "</em></div>";
     if (sel > 0) {
       var after = outlook(s.free + sel, s.rate);
@@ -309,15 +308,20 @@
         var gain = Math.round(after.days) - Math.round(now.days);
         h += "<p><strong>" + (gain > 0 ? "+" + gain + " day" + (gain === 1 ? "" : "s") : "About the same") + "</strong> before the disk is full" +
           (after.days <= 365 ? ", moving the full date from " + day(Math.round(now.days)) + " to " + day(Math.round(after.days)) : "") +
-          ". The pace stays " + fmt(s.rate) + " a day: caches and build folders fill back up as you work, so clearing buys time and the forecast says how much.</p>";
+          " at " + fmt(s.rate) + " a day.</p>";
       } else {
         h += "<p>This Mac is steady, so the forecast doesn't change. Clearing gives you " + fmt(sel) + " more free space today.</p>";
       }
-      h += '<p class="fine">Space comes back when you choose Delete Immediately, or empty the Trash after moving it there.</p>';
+      h += '<p class="fine">Space returns only after emptying the Trash or deleting immediately.</p>';
+    } else if (s.trash > s.mac.trash) {
+      h += '<p>Files moved to the Trash still take up space. <button class="demo-reset" data-act="empty">Empty Trash (' + fmt(s.trash) + ')</button></p>';
+    } else if (s.cleared > 0) {
+      h += "<p>Reclaimed " + fmt(s.cleared) + " on this sample Mac.</p>";
     } else {
       h += "<p>Check items in Cleanup to see what clearing them would do to the forecast.</p>";
     }
     if (s.cleared > 0 || s.trash !== s.mac.trash) h += '<button type="button" class="demo-reset" data-act="reset">Reset this sample Mac</button>';
+    h += '<div><a class="demo-jump" href="#demo-cleanup">Review cleanup list ↓</a></div>';
     $("#demo-effect").innerHTML = h;
   }
 
@@ -385,12 +389,14 @@
     } else {
       s.trash += total;
       render();
+      $("#demo-effect").focus();
       say("Moved " + fmt(total) + " to the Trash on the sample Mac. Space comes back when the Trash is emptied, so try Empty Trash next. Nothing on your Mac was touched.");
     }
   }
 
   function done(s, before, text) {
     render();
+    $("#demo-effect").focus();
     var after = outlook(s.free, s.rate);
     var change = before.days !== null ? " The forecast went from ~" + Math.round(before.days) + " to ~" + Math.round(after.days) + " days." : "";
     say(text + change + " Nothing on your Mac was touched.");
@@ -411,7 +417,10 @@
     if (!b) return;
     var s = state[current];
     var data = b.dataset || {};
-    if (b.classList.contains("mcard")) return say(SAY.forecast);
+    if (b.classList.contains("mcard") || data.say === "forecast") {
+      $("#demo-effect").focus();
+      return;
+    }
     if (data.mac) return select(data.mac);
     if (data.folder !== undefined) {
       openFolder = openFolder === data.folder ? null : data.folder;
@@ -425,7 +434,8 @@
       renderCleanup(s);
       var el = document.getElementById("item-" + data.focus);
       el.classList.add("flash");
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      $("[data-open]", el).focus({ preventScroll: true });
+      el.scrollIntoView({ block: "center" });
       return;
     }
     if (data.finder) return say("In the app, Show in Finder opens " + data.finder + " in a Finder window.");
@@ -449,12 +459,14 @@
     if (data.act === "empty") return ask("empty");
     if (data.act === "cleanup") {
       var win = $("#demo-cleanup");
-      win.scrollIntoView({ behavior: "smooth", block: "start" });
+      win.focus({ preventScroll: true });
+      win.scrollIntoView({ block: "start" });
       return;
     }
     if (data.act === "reset") {
       delete state[current];
       select(current);
+      $("#demo-effect").focus();
       say("The sample Mac is back to where it started.");
     }
   }
@@ -480,7 +492,7 @@
     });
     d.addEventListener("cancel", function (e) { e.preventDefault(); answer("cancel"); });
     $("#demo-toast").addEventListener("click", function (e) { if (!e.target.closest("a")) e.currentTarget.hidden = true; });
-    select("air");
+    select("mini");
     document.querySelector(".demo").classList.add("ready");
   }
 

@@ -22,7 +22,7 @@ TOOLS = [t for _, tools in SECTIONS for t in tools]
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 SITE = "https://diskforecast.com"
-DOWNLOAD = "https://github.com/coreyhaines31/diskforecast/releases/latest"
+DOWNLOAD = "/download"  # site/api/download.js redirects to the newest release's disk image
 REPO = "https://github.com/coreyhaines31/diskforecast"
 BREW = "brew install --cask coreyhaines31/tap/diskforecast"
 
@@ -190,7 +190,7 @@ def homepage_schema():
     app = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Disk Forecast",
            "operatingSystem": "macOS 14 or later", "applicationCategory": "UtilitiesApplication",
            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-           "downloadUrl": DOWNLOAD, "url": f"{SITE}/", "image": f"{SITE}/images/icon.png",
+           "downloadUrl": f"{SITE}{DOWNLOAD}", "url": f"{SITE}/", "image": f"{SITE}/images/icon.png",
            "author": {"@type": "Person", "name": "Corey Haines"}}
     return f'  <script type="application/ld+json">{json.dumps(app)}</script>\n  {faq_schema(faqs)}\n'
 
@@ -206,7 +206,10 @@ def render_homepage_schema():
 
 
 def mockup(name):
-    """Reuse a hand-drawn mockup from the homepage so there's one copy of it."""
+    """Share the same mockups across guides, comparisons and the demo."""
+    if name == "menu":
+        with open(os.path.join(ROOT, "_build", "menu.html")) as menu:
+            return menu.read().strip()
     page = homepage()
     start, end = f"<!-- mockup:{name} -->", f"<!-- /mockup:{name} -->"
     return page[page.index(start) + len(start):page.index(end)].strip()
@@ -495,20 +498,33 @@ def render_guide(g):
 def render_guides_hub():
     d = GUIDES_HUB
     listed = GUIDES + GUIDE_HUBS + [r for r in ROUNDUPS if r.get("in_guides")]
-    cards = "".join(f'          <a class="glass" href="{g["path"]}"><b>{esc(g["card_title"])}</b><span>{esc(g["card_blurb"])}</span></a>\n' for g in listed)
+    by_path = {g["path"]: g for g in listed}
+    groups = {
+        "Find what’s growing": ["/how-to-check-storage-on-mac", "/taking-up-space", "/what-is-system-data-on-mac", "/other-users-and-shared-mac"],
+        "Free up space safely": ["/free-up-space-on-mac", "/system-data", "/empty-trash-mac", "/how-to-clear-cache-on-mac", "/clear-cache", "/ai-models"],
+        "Understand Mac storage": ["/purgeable-space-mac", "/time-machine-local-snapshots", "/is-256gb-enough-for-mac", "/other-storage-mac", "/memory-vs-storage-mac"],
+        "Choose a tool": ["/best-free-mac-cleaner", "/disk-space-analyzer-mac", "/command-line"],
+    }
+    cards = ""
+    for heading, paths in groups.items():
+        cards += f'        <h2>{heading}</h2>\n        <div class="related">\n'
+        for path in paths:
+            g = by_path.pop(path)
+            cards += f'          <a class="glass" href="{path}"><b>{esc(g["card_title"])}</b><span>{esc(g["card_blurb"])}</span></a>\n'
+        cards += '        </div>\n'
+    assert not by_path, f"Assign guides to a group: {list(by_path)}"
     body = f'''{head(d["title"], d["description"], d["path"])}{nav()}  <main>
     <div class="sub-hero">
       <div class="wrap narrow">
         <div class="eyebrow">Guides</div>
         <h1>{d["h1"]}</h1>
         <p class="lede">{d["lede"]}</p>
+        <p class="more"><a href="/demo">Try a cleanup on a sample Mac →</a></p>
       </div>
     </div>
-    <section class="tight lit" style="padding-top:0">
-      <div class="wrap narrow">
-        <div class="related" style="grid-template-columns:1fr">
-{cards}        </div>
-      </div>
+    <section class="tight lit">
+      <div class="wrap narrow guide-groups">
+{cards}      </div>
     </section>
 {cta(d["cta"])}  </main>
 {footer()}{collection_schema(d["path"], d["title"], [(g["card_title"], g["path"]) for g in listed])}</body>
@@ -618,7 +634,7 @@ def render_llms():
 
 > Disk Forecast is a free, source-available macOS menu bar app (macOS 14 or later) that forecasts when your Mac's disk will be full, shows which folders grew, explains System Data, and reclaims space by moving files to the Trash, or deleting them when you choose. It can empty the Trash even when Finder can't, notifies you before the disk fills, and nothing about your disk leaves your Mac.
 
-- Install: `{BREW}`, or download the DMG from {DOWNLOAD}
+- Install: `{BREW}`, or download the DMG from {SITE}{DOWNLOAD}
 - Source: {REPO} (FSL-1.1-MIT)
 - Live demo: {SITE}{DEMO["path"]} is an interactive web copy of the menu bar panel on three made-up sample Macs (256 GB nearly full, 512 GB filling up, 1 TB healthy): the % full meter, days to full, the folders taking the most space, and what clearing the Safe to clear items does to the forecast. It runs in the browser with sample data only and reads nothing from the visitor's Mac.
 - Proactive maintenance (1.12): choose a free-space target (50 GB default) and get up to seven days' notice before crossing it. Trash reminders start at 10 GB independently of disk pressure. My Cleanup Plan offers Trash and up to three rebuildable categories, with any remaining shortfall explicit and tool-managed stores separate. Useful weekly check-ins, weekend snoozes, and persistent dismissals are included. Optional weekly maintenance starts off: explicitly choose idle build output, Xcode DerivedData, or logs and 7–90 days unchanged. At a completed scan while plugged in and the app is inactive, eligible files move to Trash with safety checks and a final inactivity check. Nested git checkouts stay. The last 30 runs are kept locally. It never empties Trash automatically; Finder has a separate 30-day retention setting. Urgent disk warnings stay independent of maintenance snoozes.
@@ -670,7 +686,7 @@ DEMO = {
 
 
 def render_demo():
-    """/demo: the homepage's menu mockup, made interactive by demo.js with sample Macs. No backend; the site's usual analytics tags still load."""
+    """/demo: the menu mockup, made interactive by demo.js with sample Macs."""
     d = DEMO
     menu = re.sub(r'<div class="bx-mount" role="img" aria-label="[^"]*">',
                   '<div class="bx-mount" id="demo-menu" role="group" aria-label="Disk Forecast menu on a sample Mac">',
@@ -681,8 +697,8 @@ def render_demo():
     <div class="sub-hero">
       <div class="wrap">
         <div class="bx-badge"><i></i>Live demo</div>
-        <h1>Try Disk Forecast on a sample Mac.</h1>
-        <p class="lede">This is a web copy of the menu bar app, running on made-up sample data. Pick a Mac, open a folder that&#39;s taking space, and see what clearing caches does to the forecast. It doesn&#39;t look at your Mac, and it doesn&#39;t save anything you do here.</p>
+        <h1>How much time can you <em>get back?</em></h1>
+        <p class="lede">Change the cleanup list to see when the disk would fill. The demo never reads or changes your files.</p>
       </div>
     </div>
     <section class="demo lit" id="demo" aria-label="Interactive demo">
@@ -690,13 +706,13 @@ def render_demo():
         <div class="demo-macs" id="demo-macs" role="tablist" aria-label="Sample Macs"></div>
         <div class="demo-grid">
           <div class="demo-col">
-            <p class="demo-step"><b>1</b>The menu: click a folder, or Safe to clear</p>
+            <p class="demo-step"><b>1</b>Explore the largest folders</p>
             {menu}
           </div>
           <div class="demo-col">
-            <p class="demo-step"><b>2</b>Cleanup: check what to clear</p>
-            <div class="demo-effect glass" id="demo-effect" aria-live="polite"></div>
-            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup"></div></div>
+            <p class="demo-step"><b>2</b>Choose what to clear</p>
+            <div class="demo-effect glass" id="demo-effect" aria-live="polite" tabindex="-1"></div>
+            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup" tabindex="-1"></div></div>
           </div>
         </div>
         <noscript><p class="demo-step">The demo needs JavaScript. The app itself doesn&#39;t: <a href="{DOWNLOAD}">download it free</a>.</p></noscript>
@@ -706,7 +722,7 @@ def render_demo():
   <dialog class="mk demo-dialog" id="demo-dialog" aria-label="Confirm"></dialog>
   <div class="demo-toast" id="demo-toast" role="status" aria-live="polite" hidden></div>
   <div class="demo-bar" role="note">
-    <span><i></i>Live demo with sample data</span>
+    <span><i></i>Sample data</span>
     <a class="bx-btn" href="{DOWNLOAD}">{DOWNLOAD_ICON}Download free</a>
   </div>
 {footer()}  <script src="/demo.js" defer></script>

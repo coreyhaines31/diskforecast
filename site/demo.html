@@ -50,7 +50,7 @@
         <a href="/alternatives">Compare</a>
         <a href="/#faq">FAQ</a>
         <a class="nav-demo" href="/demo">Demo</a>
-        <a class="bx-btn" href="https://github.com/coreyhaines31/diskforecast/releases/latest">Download</a>
+        <a class="bx-btn" href="/download">Download</a>
       </nav>
     </div>
   </div>
@@ -58,8 +58,8 @@
     <div class="sub-hero">
       <div class="wrap">
         <div class="bx-badge"><i></i>Live demo</div>
-        <h1>Try Disk Forecast on a sample Mac.</h1>
-        <p class="lede">This is a web copy of the menu bar app, running on made-up sample data. Pick a Mac, open a folder that&#39;s taking space, and see what clearing caches does to the forecast. It doesn&#39;t look at your Mac, and it doesn&#39;t save anything you do here.</p>
+        <h1>How much time can you <em>get back?</em></h1>
+        <p class="lede">Change the cleanup list to see when the disk would fill. The demo never reads or changes your files.</p>
       </div>
     </div>
     <section class="demo lit" id="demo" aria-label="Interactive demo">
@@ -67,7 +67,7 @@
         <div class="demo-macs" id="demo-macs" role="tablist" aria-label="Sample Macs"></div>
         <div class="demo-grid">
           <div class="demo-col">
-            <p class="demo-step"><b>1</b>The menu: click a folder, or Safe to clear</p>
+            <p class="demo-step"><b>1</b>Explore the largest folders</p>
             <div class="bx-mount" id="demo-menu" role="group" aria-label="Disk Forecast menu on a sample Mac">
           <span class="bx-screw"></span><span class="bx-screw"></span><span class="bx-screw"></span><span class="bx-screw"></span>
           <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -87,12 +87,12 @@
         </div>
           </div>
           <div class="demo-col">
-            <p class="demo-step"><b>2</b>Cleanup: check what to clear</p>
-            <div class="demo-effect glass" id="demo-effect" aria-live="polite"></div>
-            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup"></div></div>
+            <p class="demo-step"><b>2</b>Choose what to clear</p>
+            <div class="demo-effect glass" id="demo-effect" aria-live="polite" tabindex="-1"></div>
+            <div class="stage demo-stage"><div class="mk mk-win" id="demo-cleanup" tabindex="-1"></div></div>
           </div>
         </div>
-        <noscript><p class="demo-step">The demo needs JavaScript. The app itself doesn&#39;t: <a href="https://github.com/coreyhaines31/diskforecast/releases/latest">download it free</a>.</p></noscript>
+        <noscript><p class="demo-step">The demo needs JavaScript. The app itself doesn&#39;t: <a href="/download">download it free</a>.</p></noscript>
       </div>
     </section>
     <section class="cta lit">
@@ -102,7 +102,7 @@
           <h2>Now see the forecast for your own Mac.</h2>
           <p>Free. No account, no subscription.</p>
           <div class="actions">
-            <a class="bx-btn" href="https://github.com/coreyhaines31/diskforecast/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download free</a>
+            <a class="bx-btn" href="/download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download free</a>
         <a class="bx-btn sec" href="https://github.com/coreyhaines31/diskforecast"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>View source code</a>
           </div>
           <p class="fineprint">macOS 14 or later · Apple Silicon and Intel · <code>brew install --cask coreyhaines31/tap/diskforecast</code></p>
@@ -113,8 +113,8 @@
   <dialog class="mk demo-dialog" id="demo-dialog" aria-label="Confirm"></dialog>
   <div class="demo-toast" id="demo-toast" role="status" aria-live="polite" hidden></div>
   <div class="demo-bar" role="note">
-    <span><i></i>Live demo with sample data</span>
-    <a class="bx-btn" href="https://github.com/coreyhaines31/diskforecast/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download free</a>
+    <span><i></i>Sample data</span>
+    <a class="bx-btn" href="/download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download free</a>
   </div>
   <footer>
     <nav class="bx-family" aria-label="More free Mac apps">
