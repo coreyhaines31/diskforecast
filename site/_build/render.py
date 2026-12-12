@@ -197,7 +197,7 @@ def homepage_schema():
            "operatingSystem": "macOS 14 or later", "applicationCategory": "UtilitiesApplication",
            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
            "downloadUrl": f"{SITE}{DOWNLOAD}", "url": f"{SITE}/", "image": f"{SITE}/images/icon.png",
-           "author": {"@type": "Person", "name": "Corey Haines"}}
+           "author": {"@type": "Person", "@id": "https://corey.co/#person", "name": "Corey Haines"}}
     return f'  <script type="application/ld+json">{json.dumps(app)}</script>\n  {faq_schema(faqs)}\n'
 
 
