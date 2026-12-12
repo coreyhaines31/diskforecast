@@ -1703,6 +1703,29 @@ PRIVACY = {
     """,
 }
 
+ABOUT = {
+    "path": "/about",
+    "title": "About Disk Forecast and Corey Haines",
+    "description": "Why Corey Haines built Disk Forecast, the free Mac app that warns you before your disk fills, and the other free Mac apps he makes.",
+    "h1": "About Disk Forecast",
+    "html": """
+        <h2>Who makes it</h2>
+        <p>I'm Corey Haines. I run Conversion Factory, a marketing agency for B2B SaaS companies, and I write Swipe Files, a newsletter where I break down real-world marketing strategies. I build software products on the side because I can't help myself, and I make small Mac apps for problems I keep running into myself.</p>
+        <p>You can read more about me at <a href="https://corey.co/">corey.co</a> and see everything I've made at <a href="https://corey.co/projects">corey.co/projects</a>.</p>
+        <h2>Why I built Disk Forecast</h2>
+        <p>I build a lot of side projects, and my Mac kept filling up without warning. Storage settings lumped most of it into System Data and stopped there, and the tools that explain it cost $10 to $49. When I finally looked, 99 GB of my disk was build folders from projects I hadn't touched in a month. So I built the app I wanted: it warns me weeks ahead, explains where the space went, and asks before anything is deleted. And it's free, with the <a href="https://github.com/coreyhaines31/diskforecast">source on GitHub</a>.</p>
+        <h2>The name</h2>
+        <p>Disk Forecast does what it says: it forecasts when your Mac's disk will be full, from how your free space has changed day to day.</p>
+        <h2>More free Mac apps</h2>
+        <p>Disk Forecast is one of a few small, free Mac apps I make. These go well with it:</p>
+        <ul>
+          <li><a href="https://spareformac.com/">Spare</a>: see what's using your Mac.</li>
+          <li><a href="https://midnightoil.app/">Midnight Oil</a>: keep your Mac awake.</li>
+          <li><a href="https://coatcheckformac.com/">Coat Check</a>: reach the menu bar icons the notch hides.</li>
+        </ul>
+    """,
+}
+
 # ---------------------------------------------------------------------- Roundups
 # Comparison and category pages that cover several apps at once. Each renders with the guide template;
 # its html can hold {{TABLE:name}} placeholders for the tables in its "tables". "in_guides" also lists it on /guides.
