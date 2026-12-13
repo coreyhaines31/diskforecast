@@ -9,17 +9,18 @@ struct SystemDataView: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("System Data, explained").font(.title2.bold())
-                    Text("What macOS files under System Data in Storage settings, and how to reclaim it with "
-                        + "Apple's and each tool's own commands. Nothing runs until you confirm.")
+                    Text("See what macOS counts as System Data. Review each fix and its command before you "
+                        + "confirm. Some fixes open System Settings instead.")
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                if model.isLoading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button("Refresh") { model.load() }
+                if model.isLoading && !model.rows.isEmpty {
+                    ProgressView("Refreshing…").controlSize(.small)
                 }
+                Button("Refresh") { model.load() }
+                    .disabled(model.isLoading)
+                    .help("Measure System Data again without making any changes.")
             }
             .padding()
             Divider()
@@ -28,10 +29,11 @@ struct SystemDataView: View {
             }
             .overlay {
                 if model.rows.isEmpty && model.isLoading {
-                    ProgressView("Measuring…")
+                    ProgressView("Measuring System Data…")
                 }
             }
         }
+        .frame(minWidth: 480, minHeight: 360)
         .onAppear { model.load() }
     }
 }
@@ -81,8 +83,9 @@ private struct FlowButtons: View {
                 HStack(spacing: 6) {
                     Button(fix.title + "…") { model.perform(fix) }
                         .disabled(model.runningFix != nil)
+                        .help(fix.confirmation)
                     if model.runningFix == fix.id {
-                        ProgressView().controlSize(.small)
+                        ProgressView("Running…").controlSize(.small)
                     }
                 }
             }
