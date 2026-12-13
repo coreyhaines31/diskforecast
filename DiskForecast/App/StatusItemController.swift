@@ -27,6 +27,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.updater = updater
         super.init()
         let menu = NSMenu()
+        menu.minimumWidth = MenuCard<EmptyView>.menuWidth
         menu.delegate = self
         statusItem.menu = menu
         statusItem.button?.imagePosition = .imageLeading
@@ -240,9 +241,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func addReclaim(to menu: NSMenu) {
-        if case .scanning(let files) = scan.state {
-            let counted = files.formatted(.number.notation(.compactName))
-            menu.addItem(label("Measuring… \(counted) files"))
+        if scan.isScanning {
             addWindows(to: menu)
             return
         }
