@@ -20,8 +20,8 @@ final class HostedWindow {
     func show() {
         if window == nil {
             let controller = NSHostingController(rootView: makeView())
-            // Keep the size set here; a List's ideal height would otherwise stretch the window.
-            controller.sizingOptions = []
+            // Honor the view's minimum without letting a List's ideal height stretch the window.
+            controller.sizingOptions = resizable ? [.minSize] : []
             let window = NSWindow(contentViewController: controller)
             window.title = title
             window.styleMask = resizable ? [.titled, .closable, .resizable, .miniaturizable] : [.titled, .closable]
