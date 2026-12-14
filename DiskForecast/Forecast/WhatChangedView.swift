@@ -132,9 +132,11 @@ private struct ChangeRow: View {
             Image(systemName: change.isGone ? "folder.badge.minus" : "folder")
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
+                .accessibilityHidden(true)
             Text(change.path.contains("/") ? change.name : "~/" + change.path)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .help("~/" + change.path)
             if change.isNew {
                 Text("New")
                     .font(.caption2.weight(.semibold))
@@ -160,9 +162,11 @@ private struct ChangeRow: View {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: home + "/" + change.path)])
             } label: {
                 Image(systemName: "magnifyingglass")
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Show in Finder")
+            .accessibilityLabel("Show \(change.name) in Finder")
+            .help(change.isGone ? "This folder no longer exists at this location." : "Show in Finder")
             .disabled(change.isGone)
         }
     }
@@ -171,10 +175,12 @@ private struct ChangeRow: View {
 /// "+88 GB" in orange when space was used, "−2 GB" in green when it came back.
 struct DeltaText: View {
     let delta: Int64
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Text((delta > 0 ? "+" : "−") + Bytes.format(abs(delta)))
             .monospacedDigit()
-            .foregroundStyle(delta > 0 ? Color.orange : Color.green)
+            .foregroundStyle(contrast == .increased ? Color.primary : (delta > 0 ? .orange : .green))
+            .accessibilityLabel("\(delta > 0 ? "Increased" : "Decreased") by \(Bytes.format(abs(delta)))")
     }
 }

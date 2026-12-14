@@ -27,6 +27,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.updater = updater
         super.init()
         let menu = NSMenu()
+        menu.minimumWidth = MenuCard<EmptyView>.menuWidth
         menu.delegate = self
         statusItem.menu = menu
         statusItem.button?.imagePosition = .imageLeading
@@ -45,10 +46,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .iconOnly: button.title = ""
         }
         button.imagePosition = button.title.isEmpty ? .imageOnly : .imageLeading
-        button.toolTip = "\(Bytes.format(disk.freeBytes)) free · \(disk.forecastPhrase)"
-        if let openMenu {
-            rebuild(openMenu)
-        }
+        let summary = disk.capacityBytes > 0 ? "\(Bytes.format(disk.freeBytes)) free · \(disk.forecastPhrase)"
+            : "Waiting for a disk reading"
+        button.toolTip = summary
+        button.setAccessibilityLabel("\(Brand.name), \(summary)")
+        if let openMenu { rebuild(openMenu) }
     }
 
     /// The tape reel glyph: the fuller the disk, the more tape fills the reel's windows.
@@ -239,11 +241,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func addReclaim(to menu: NSMenu) {
-        if case .scanning(let files) = scan.state {
-            let counted = files.formatted(.number.notation(.compactName))
-            menu.addItem(label("Measuring… \(counted) files"))
-            menu.addItem(ClosureMenuItem("Open Cleanup…") { [weak self] in self?.openCleanup() })
-            menu.addItem(ClosureMenuItem("System Data…") { [weak self] in self?.openSystemData() })
+        if scan.isScanning {
+            addWindows(to: menu)
             return
         }
         let safe = scan.safeToClear
@@ -261,10 +260,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         } else if let trash = scan.trashBytes, trash >= 1_000_000 {
             menu.addItem(ClosureMenuItem("Empty Trash: \(Bytes.format(trash))…") { [weak self] in self?.emptyTrash() })
         }
+        addWindows(to: menu)
+        menu.addItem(ClosureMenuItem("Rescan") { [scan] in scan.scan() })
+    }
+
+    private func addWindows(to menu: NSMenu) {
         menu.addItem(ClosureMenuItem("Open Cleanup…") { [weak self] in self?.openCleanup() })
         menu.addItem(ClosureMenuItem("System Data…") { [weak self] in self?.openSystemData() })
         menu.addItem(ClosureMenuItem("Forecast…") { [weak self] in self?.openForecast() })
-        menu.addItem(ClosureMenuItem("Rescan") { [scan] in scan.scan() })
     }
 
     /// A name on the left and a size against a right-aligned tab stop, so sizes line up.

@@ -10,6 +10,7 @@ struct CleanupView: View {
     @State private var seenItems: Set<String> = []
     @State private var copiedPrompt = false
     @Environment(\.controlActiveState) private var activeState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// What deleting the selection would give back, worked out again whenever it changes.
     @State private var recovery: RecoveryEstimate?
 
@@ -46,23 +47,38 @@ struct CleanupView: View {
                     }
                 }
                 .overlay {
-                    if scan.items.isEmpty && !scan.isScanning {
-                        ContentUnavailableView(
-                            "Nothing to reclaim", systemImage: "checkmark.circle",
-                            description: Text("No caches, build folders, or large downloads worth clearing right now.")
-                        )
-                    }
+                    if scan.items.isEmpty { emptyList }
                 }
                 .onChange(of: scan.focusedItem, initial: true) { reveal(scan.focusedItem, with: proxy) }
             }
             Divider()
             footer
         }
+        .frame(minWidth: 640, minHeight: 380)
         .onAppear(perform: selectNewSafeItems)
         // Finder or another app may have changed the Trash while this window was in the background.
         .onChange(of: activeState, initial: true) { if activeState == .key { scan.measureTrashIfNeeded() } }
         .onChange(of: scan.items.map(\.id)) { selectNewSafeItems() }
         .task(id: selectedPaths) { await estimateRecovery() }
+    }
+
+    @ViewBuilder private var emptyList: some View {
+        if scan.isScanning || !scan.pendingFolders.isEmpty {
+            ContentUnavailableView(
+                "Looking for files to clear", systemImage: "magnifyingglass",
+                description: Text("You can close this window. The scan will continue in the background.")
+            )
+        } else if scan.result == nil {
+            ContentUnavailableView(
+                "No scan results yet", systemImage: "folder",
+                description: Text("Choose Rescan to check your home folder for files you can clear.")
+            )
+        } else {
+            ContentUnavailableView(
+                "Nothing to reclaim", systemImage: "checkmark.circle",
+                description: Text("No cleanup items found in the folders measured.")
+            )
+        }
     }
 
     /// The selection's paths with their companions, which go to the Trash with them.
@@ -98,7 +114,7 @@ struct CleanupView: View {
         guard let id else { return }
         // A window opening for the first time hasn't laid out its list yet.
         DispatchQueue.main.async {
-            withAnimation { proxy.scrollTo(id, anchor: .top) }
+            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .top) }
             scan.focusedItem = nil
         }
     }
@@ -111,11 +127,11 @@ struct CleanupView: View {
             }
             Spacer()
             if case .scanning(let files) = scan.state {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text("Measuring… \(files.formatted(.number.notation(.compactName))) files")
-                    .foregroundStyle(.secondary)
+                    .monospacedDigit().foregroundStyle(.secondary).fixedSize()
             } else if let activity = scan.activity {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text(activity).foregroundStyle(.secondary)
             } else {
                 Button("Rescan") { scan.scan() }
@@ -125,7 +141,9 @@ struct CleanupView: View {
     }
 
     private var summary: String {
-        guard let result = scan.result else { return "Measuring your home folder…" }
+        guard let result = scan.result else {
+            return scan.isScanning ? "Allow folder access if macOS asks." : "Scan your home folder to get started."
+        }
         let seconds = Int(result.duration.rounded())
         var text = "\(result.fileCount.formatted()) files measured in \(seconds) s. Everything goes to the Trash "
             + "unless you choose to delete it."
@@ -146,21 +164,34 @@ struct CleanupView: View {
 
     private var footer: some View {
         HStack {
-            Text(selectionSummary).foregroundStyle(.secondary)
-            if let recovery, !selection.isEmpty {
-                Text("· about \(Bytes.format(recovery.recoverableBytes))\(recovery.isExact ? "" : "+") comes back")
-                    .foregroundStyle(.secondary)
-                    .help(recoveryHelp(recovery))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selectionSummary).font(.headline).monospacedDigit().foregroundStyle(.primary)
+                if !selection.isEmpty {
+                    if let recovery {
+                        let amount = Bytes.format(recovery.recoverableBytes)
+                        Text("\(recovery.isExact ? "About" : "At least") \(amount) after emptying Trash")
+                            .help(recoveryHelp(recovery))
+                    } else {
+                        Text("Estimating recoverable space…")
+                    }
+                }
             }
+            .font(.callout).foregroundStyle(.secondary)
             Spacer()
             Button(scan.trashBytes.map { "Empty Trash (\(Bytes.format($0)))…" } ?? "Empty Trash…") {
                 TrashFlow.confirmAndEmptyTrash(scan: scan, disk: disk)
             }
             // Only a current zero means empty; a Trash changed since it was measured may hold something.
             .disabled(scan.activity != nil || scan.trash.isConfirmedEmpty)
-            Button(copiedPrompt ? "Copied" : "Copy Agent Prompt", action: copyAgentPrompt)
-                .disabled(selection.isEmpty)
-                .help("Copies what's selected as instructions for a coding agent like Claude Code or Codex.")
+            .help("Permanently removes everything in the Trash, including files from other apps.")
+            Button(action: copyAgentPrompt) {
+                ZStack {
+                    Text("Copy Agent Prompt").opacity(copiedPrompt ? 0 : 1)
+                    if copiedPrompt { Label("Copied", systemImage: "checkmark") }
+                }
+            }
+            .disabled(selection.isEmpty)
+            .help("Copies what's selected as instructions for a coding agent like Claude Code or Codex.")
             Button("Move to Trash…") {
                 let entries = selectedEntries
                 let chosen = scan.items.compactMap { item -> CleanupItem? in
@@ -175,6 +206,7 @@ struct CleanupView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(selection.isEmpty || scan.activity != nil)
+            .help("Review the selected files before moving them to the Trash.")
         }
         .padding()
     }
@@ -220,13 +252,15 @@ private struct CleanupItemRow: View {
             ForEach(item.entries) { entry in
                 HStack {
                     if item.action == .trash {
-                        Toggle("", isOn: binding(for: entry.path)).labelsHidden()
+                        Toggle(entry.name, isOn: binding(for: entry.path)).labelsHidden()
+                            .accessibilityLabel("Select \(entry.name)")
                     }
                     if ScreenCapture.items.contains(item.id) {
                         CaptureThumbnail(path: entry.path)
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.name).lineLimit(1).truncationMode(.middle)
+                            .help(entry.path)
                         if let detail = entry.detail {
                             Text(detail).font(.caption).foregroundStyle(.secondary)
                         }
@@ -237,8 +271,10 @@ private struct CleanupItemRow: View {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: entry.path)])
                     } label: {
                         Image(systemName: "magnifyingglass")
+                            .frame(width: 22, height: 22).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Show \(entry.name) in Finder")
                     .help("Show in Finder")
                 }
             }
@@ -249,13 +285,18 @@ private struct CleanupItemRow: View {
                     Button(action: toggleAll) {
                         Image(systemName: checkboxSymbol)
                             .foregroundStyle(selectedCount > 0 ? Color.accentColor : .secondary)
+                            .frame(width: 20, height: 20).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel(selectionAction)
+                    .accessibilityValue("\(selectedCount) of \(item.entries.count) selected")
+                    .help(selectionAction)
                 case .useTool, .useApp:
                     Image(systemName: "wrench.and.screwdriver").foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.body.weight(.medium))
+                    Text(item.title).font(.body.weight(.medium)).frame(minHeight: 20)
                     Text(item.explanation).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     switch item.action {
@@ -268,6 +309,7 @@ private struct CleanupItemRow: View {
                 }
                 Spacer()
                 Text(Bytes.format(item.bytes)).monospacedDigit().font(.body.weight(.medium))
+                    .fixedSize().frame(minHeight: 20)
             }
         }
         .padding(.vertical, 2)
@@ -277,6 +319,10 @@ private struct CleanupItemRow: View {
     private static func open(_ bundleID: String) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    }
+
+    private var selectionAction: String {
+        selectedCount == item.entries.count ? "Deselect all in \(item.title)" : "Select all in \(item.title)"
     }
 
     private var checkboxSymbol: String {

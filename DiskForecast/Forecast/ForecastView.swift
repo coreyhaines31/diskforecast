@@ -28,11 +28,28 @@ struct ForecastView: View {
 
     var body: some View {
         let series = ForecastSeries(disk: disk, days: range.rawValue)
-        VStack(alignment: .leading, spacing: 20) {
+        GeometryReader { geometry in
+            ScrollView {
+                content(series)
+                    .padding(24)
+                    .frame(minHeight: geometry.size.height, alignment: .top)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(minWidth: 560, minHeight: 480)
+        .task(id: "\(range.rawValue)-\(scan.finishedAt?.timeIntervalSince1970 ?? 0)-\(disk.forecastPhrase)") {
+            let start = series.start
+            comparison = SnapshotComparison(store: snapshots, since: start)
+            keepsChanging = KeepsChanging(store: snapshots, outlook: disk.outlook)
+        }
+    }
+
+    private func content(_ series: ForecastSeries) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(Bytes.format(disk.freeBytes)) free")
-                        .font(.system(size: 28, weight: .semibold))
+                        .font(.largeTitle.weight(.semibold).monospacedDigit())
                     Text("of \(Bytes.format(disk.capacityBytes))")
                         .foregroundStyle(.secondary)
                     if let warning = disk.lowSpaceWarning {
@@ -51,53 +68,56 @@ struct ForecastView: View {
                     }
                 }
                 Spacer()
-                Picker("Range", selection: $range) {
+                Picker("History range", selection: $range) {
                     ForEach(Range.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                .help("Change the chart and folder comparison. The forecast always uses the last two weeks.")
             }
-            if series.history.count < 2 {
-                ContentUnavailableView(
-                    "The chart fills in day by day",
-                    systemImage: "chart.xyaxis.line",
-                    description: Text(
-                        "\(Brand.name) saves one reading a day. Come back tomorrow to see the first line."
-                    )
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                FreeSpaceChart(series: series)
-                    .frame(maxWidth: .infinity, minHeight: 200, idealHeight: 240, maxHeight: 280)
-                facts(series)
-            }
+            chart(series)
             if let keepsChanging {
                 KeepsChangingView(keepsChanging: keepsChanging)
             }
             WhatChangedView(comparison: comparison, home: scan.home, openSystemData: openSystemData)
                 .frame(maxHeight: .infinity, alignment: .top)
-            Text(Self.footnote)
+            Text("The forecast uses the typical daily change over the last two weeks, excluding space reclaimed "
+                 + "by \(Brand.name). Your history stays on this Mac.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .help(Self.footnote)
         }
-        .padding(24)
-        .frame(minWidth: 560, minHeight: 640)
-        .task(id: "\(range.rawValue)-\(scan.finishedAt?.timeIntervalSince1970 ?? 0)-\(disk.forecastPhrase)") {
-            let start = series.start
-            comparison = SnapshotComparison(store: snapshots, since: start)
-            keepsChanging = KeepsChanging(store: snapshots, outlook: disk.outlook)
+    }
+
+    @ViewBuilder private func chart(_ series: ForecastSeries) -> some View {
+        if series.history.count < 2 {
+            ContentUnavailableView(
+                "The chart fills in day by day",
+                systemImage: "chart.xyaxis.line",
+                description: Text(
+                    "Keep \(Brand.name) running. The chart needs two days of readings and the forecast "
+                        + "needs \(Forecast.minimumDays)."
+                )
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            FreeSpaceChart(series: series)
+                .frame(maxWidth: .infinity, minHeight: 200, idealHeight: 240, maxHeight: 280)
+                .help("The solid line shows daily free space. A dashed line projects when it may run out.")
+            facts(series)
         }
     }
 
     private func facts(_ series: ForecastSeries) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 6) {
+        let fullDate = series.fullDate?.formatted(.dateTime.month(.abbreviated).day().year())
+        let noDate = series.bytesPerDay == nil ? "Learning…" : "Not filling up"
+        return Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 6) {
             GridRow {
                 fact("Typical day", value: dailyChange(series.bytesPerDay))
                 fact("Lowest in range", value: series.lowest.map(Self.lowestText) ?? "—")
-                fact("Full by", value: series.fullDate?.formatted(.dateTime.month(.abbreviated).day().year())
-                    ?? "Not filling up")
+                fact("Estimated full date", value: fullDate ?? noDate)
             }
         }
     }
@@ -118,6 +138,8 @@ struct ForecastView: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.body.monospacedDigit())
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func dailyChange(_ bytesPerDay: Double?) -> String {

@@ -70,9 +70,15 @@ struct FreeSpaceChart: View {
         .chartXScale(domain: series.start...series.end)
         .chartYScale(domain: 0...max(1, series.peakGigabytes * 1.15))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+            // Hourly ticks would repeat the same date on the first few days.
+            let days = Calendar.current.dateComponents([.day], from: series.start, to: series.end).day ?? 0
+            AxisMarks(values: days < 5 ? .stride(by: .day) : .automatic(desiredCount: 5)) { tick in
                 AxisGridLine()
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day(), collisionResolution: .greedy)
+                AxisValueLabel(
+                    format: .dateTime.month(.abbreviated).day(), centered: days < 5 ? false : nil,
+                    anchor: days < 5 ? (tick.index == tick.count - 1 ? .topTrailing : .topLeading) : nil,
+                    collisionResolution: .greedy
+                )
             }
         }
         .chartPlotStyle { plot in

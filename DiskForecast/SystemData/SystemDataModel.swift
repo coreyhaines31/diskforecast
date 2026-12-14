@@ -73,8 +73,11 @@ final class SystemDataModel {
             if !output.succeeded {
                 let failed = NSAlert()
                 failed.alertStyle = .warning
-                failed.messageText = "That didn't finish"
-                failed.informativeText = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                failed.messageText = "Couldn’t finish: \(fix.title)"
+                let detail = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                failed.informativeText = detail.isEmpty
+                    ? "No error details were available. Check the refreshed sizes before trying again."
+                    : detail
                 failed.runModal()
             }
             load()
