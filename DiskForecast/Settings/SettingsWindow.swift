@@ -9,14 +9,22 @@ final class SettingsWindow {
     private let updater: Updater
     private let scan: ScanModel
     private let maintenance: MaintenanceController
+    private let agent: SpaceAgent
     private let openPlan: () -> Void
     private var window: NSWindow?
 
-    init(updater: Updater, scan: ScanModel, maintenance: MaintenanceController, openPlan: @escaping () -> Void) {
+    init(updater: Updater, scan: ScanModel, maintenance: MaintenanceController, agent: SpaceAgent,
+         openPlan: @escaping () -> Void) {
         self.updater = updater
         self.scan = scan
         self.maintenance = maintenance
+        self.agent = agent
         self.openPlan = openPlan
+    }
+
+    func showAgent() {
+        show()
+        (window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 3
     }
 
     func showMaintenance() {
@@ -39,6 +47,7 @@ final class SettingsWindow {
         tabs.add("Scanning", symbol: "magnifyingglass", view: ScanningSettingsView(scan: scan))
         tabs.add("Maintenance", symbol: "calendar.badge.clock",
                  view: MaintenanceSettingsView(maintenance: maintenance, openPlan: openPlan))
+        tabs.add("Agent", symbol: "terminal", view: AgentSettingsView(agent: agent, disk: maintenance.disk))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference

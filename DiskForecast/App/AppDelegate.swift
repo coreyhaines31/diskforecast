@@ -8,8 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var disk = DiskStatus(supportFolder: Self.supportFolder)
     private let scan = ScanModel()
     private let updater = Updater()
+    private let agent = SpaceAgent()
     private lazy var settingsWindow: SettingsWindow = SettingsWindow(
-        updater: updater, scan: scan, maintenance: maintenance
+        updater: updater, scan: scan, maintenance: maintenance, agent: agent
     ) {
         self.maintenanceWindow.show()
     }
@@ -71,12 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController?.openCleanup = { [weak self] in self?.cleanupWindow.show() }
         statusItemController?.openSystemData = { [weak self] in self?.systemDataWindow.show() }
         statusItemController?.openForecast = { [weak self] in self?.forecastWindow.show() }
-        notifier.openCleanup = { [weak self] in self?.cleanupWindow.show() }
         connectMaintenance()
         disk.onChange = { [weak self] in
-            self?.statusItemController?.update()
-            self?.notifier.check()
-            self?.maintenance.check()
+            guard let self else { return }
+            statusItemController?.update()
+            notifier.check()
+            maintenance.check()
+            agent.check(disk: disk, scan: scan)
         }
         scan.onChange = { [weak self] in self?.statusItemController?.update() }
         scan.onFinished = { [weak self] result in self?.recordSnapshot(of: result) }
@@ -115,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func connectMaintenance() {
+        notifier.openCleanup = { [weak self] in self?.cleanupWindow.show() }
+        notifier.openAgent = { [weak self] in self?.settingsWindow.showAgent() }
+        agent.finished = { [weak self] in self?.notifier.sendAgentResult($0) }
         notifier.openMaintenance = { [weak self] in self?.maintenanceWindow.show() }
         notifier.maintenanceResponse = { [weak self] action, key in
             self?.maintenance.respond(action: action, key: key)
@@ -163,6 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "maintenance-settings":
                 settingsWindow.showMaintenance()
                 DemoMode.captureAndQuit(windowTitled: "Maintenance")
+            case "agent-settings":
+                settingsWindow.showAgent()
+                DemoMode.captureAndQuit(windowTitled: "Agent")
             case "settings":
                 settingsWindow.show()
                 DemoMode.captureAndQuit(windowTitled: "General")
