@@ -21,7 +21,7 @@ enum Shell {
     /// Runs `executable`, stopping it after `timeout` seconds; nil waits as long as it takes.
     static func run(
         _ executable: String, _ arguments: [String], environment: [String: String] = [:],
-        timeout: TimeInterval? = readTimeout
+        timeout: TimeInterval? = readTimeout, input: String? = nil
     ) async -> Output {
         await Task.detached(priority: .utility) {
             let process = Process()
@@ -33,7 +33,19 @@ enum Shell {
             process.environment = env
             let pipe = Pipe()
             process.standardOutput = pipe
-            process.standardError = pipe
+            if let input {
+                // Keep reports out of the process list and agent progress logs out of the answer.
+                let source = Pipe()
+                process.standardInput = source
+                process.standardError = FileHandle.nullDevice
+                let writer = source.fileHandleForWriting
+                DispatchQueue.global(qos: .utility).async {
+                    defer { try? writer.close() }
+                    try? writer.write(contentsOf: Data(input.utf8))
+                }
+            } else {
+                process.standardError = pipe
+            }
             let result: TimedProcess.Result
             do {
                 result = try TimedProcess.run(process, output: pipe, timeout: timeout)

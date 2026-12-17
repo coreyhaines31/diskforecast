@@ -10,6 +10,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let scan: ScanModel
     private let snapshots: FolderSnapshotStore
     var openCleanup: () -> Void = {}
+    var openAgent: () -> Void = {}
     var openMaintenance: () -> Void = {}
     var maintenanceResponse: (String, String) -> Void = { _, _ in }
     /// The critical floor free space was last seen under, -1 before the first reading, so the
@@ -94,6 +95,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    func sendAgentResult(_ result: String) {
+        send(("Low-space rule", result), identifier: "agent")
+    }
+
     func sendMaintenance(_ reminder: MaintenanceReminder, delivered: @escaping @MainActor () -> Void) {
         let content = UNMutableNotificationContent()
         content.title = reminder.title
@@ -117,8 +122,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let category = response.notification.request.content.categoryIdentifier
         let key = response.notification.request.content.userInfo["opportunity"] as? String ?? ""
         let action = response.actionIdentifier
+        let identifier = response.notification.request.identifier
         await MainActor.run {
-            if category == "maintenance" {
+            if identifier == "agent" {
+                openAgent()
+            } else if category == "maintenance" {
                 if action == UNNotificationDismissActionIdentifier || action == "dismiss" {
                     maintenanceResponse("dismiss", key)
                 } else if action == "weekend" {

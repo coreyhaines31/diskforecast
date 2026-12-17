@@ -17,7 +17,7 @@
 
 ---
 
-Disk Forecast sits in your menu bar and shows how much space is free. After a few days it knows your pace and tells you when the disk will be full ("Full in ~41 days · using 3.5 GB a day"), shows which folders are growing, and clears what's safe to clear. It's free, the source is on GitHub, and nothing about your disk ever leaves your Mac.
+Disk Forecast sits in your menu bar and shows how much space is free. After a few days it knows your pace and tells you when the disk will be full ("Full in ~41 days · using 3.5 GB a day"), shows which folders are growing, and clears what's safe to clear. It's free, the source is on GitHub, and disk analysis stays on your Mac by default.
 
 It's a free alternative to DiskBuddy, DaisyDisk, and CleanMyMac for the job they're most often bought for: getting disk space back.
 
@@ -50,7 +50,7 @@ It's a free alternative to DiskBuddy, DaisyDisk, and CleanMyMac for the job they
 - **Offers optional weekly maintenance.** In Settings › Maintenance, explicitly choose idle build output, Xcode DerivedData, or logs and a minimum inactivity period (7–90 days). Preview eligibility before enabling. Starting a week later, at a completed scan while plugged in and the app is in the background, eligible files move to Trash with the existing safety checks and a final inactivity check. The last 30 runs stay in the cleanup plan's History, including skips. Nothing is permanently deleted automatically; Settings explains Finder's separate 30-day Trash policy.
 - **Works from Terminal.** The [`diskforecast` command](#command-line) gives you, or an AI agent, the forecast, what changed, and the cleanup list.
 - **Counts accurately.** APFS clones and hard links are counted once, so totals match what the disk really spends.
-- **Zero telemetry.** Checking for updates is the only time it goes online, unless you turn on worktree pull requests (below).
+- **Zero telemetry.** Checking for updates is the only time it goes online, unless you turn on worktree pull requests or agent analysis (below).
 
 ## Install
 
@@ -134,6 +134,13 @@ Click the menu bar item:
 - **General:** Launch at login · what the menu bar shows (free space, percent free, or icon only) · automatic update checks.
 - **Maintenance:** Free-space target · Trash reminder threshold · useful weekly check-ins · notification permission · optional automatic maintenance by category and inactivity period.
 - **Scanning:** Full Disk Access status · how long a project must be untouched before its build folders count as Safe to clear (30 days by default) · Rescan Now.
+- **Agent:** Choose a signed-in Claude Code or Codex CLI and turn on automatic analysis. For another agent, choose a trusted executable that reads a prompt from standard input and writes advice to standard output. It runs with your permissions. Use absolute paths inside scripts because the app doesn't load your shell profile.
+
+### Ask an agent when space runs low
+
+At **10% free or less** (the default threshold), the running app uses its bundled `diskforecast scan --wait`, `changes` and `cleanup --target` to ask for a plan to get back to 11% free. It scans your home folder with the app's existing access and exclusions. Click the notification or open **Settings › Agent › Open Last Report** to review the answer. Disk Forecast doesn't carry out the suggestions. This is a periodic check, not a hard limit. Set it to 12% free for earlier notice.
+
+The rule runs once per crossing, even across restarts. It resets when a reading goes above your threshold. To retry after a failure, switch it off and on. The agent may send disk usage, paths and cleanup details to its provider and incur charges.
 
 ## Command line
 
@@ -216,7 +223,7 @@ The extension runs the `diskforecast` tool from your installed Disk Forecast app
 ## Privacy and safety
 
 - Disk Forecast reads file sizes and names, not what's in your documents. To explain a few cleanup items it reads small records apps keep, like which project an editor's data belongs to or, when WhatsApp or Messages media is listed, the names of the chats it came from (a chat with no name is just "An unnamed chat"). Those names appear in the cleanup list, so if you use the `diskforecast` CLI or the Claude extension, your assistant sees them too.
-- Nothing about your disk is sent anywhere. The only network request is the update check, which fetches a small feed from this repo's GitHub releases. You can turn automatic checks off in Settings. If you turn on **Show worktrees' pull requests** in Settings › Scanning (it's off by default), Disk Forecast also runs your own `gh` command to ask GitHub for the pull requests of each repository your git worktrees come from; it sends the repository names, never your branch names or files.
+- By default the only network request is the update check, which fetches a small feed from this repo's GitHub releases. You can turn automatic checks off in Settings. If you turn on **Show worktrees' pull requests** in Settings › Scanning (it's off by default), Disk Forecast also runs your own `gh` command to ask GitHub for the pull requests of each repository your git worktrees come from; it sends the repository names, never your branch names or files. **Settings › Agent** separately opts into sharing scan reports with your chosen agent.
 - Files go to the Trash unless you choose to delete them, and every deletion asks first. It refuses anything outside your home folder, your home folder itself, and the standard folders in it (like Documents or Library).
 - It never scans cloud drives (iCloud Drive, Dropbox, Google Drive), so it never downloads cloud-only files.
 - Its history lives in `~/Library/Application Support/Disk Forecast/`.
